@@ -9,6 +9,8 @@ interface UsePhysicalPTTOptions {
   enabled?: boolean;
   /** Experimental lockscreen PTT: don't auto-release TX when the page is hidden/blurred. */
   keepTxInBackground?: boolean;
+  /** Suppresses TalkGrant/RogerBeep audio tones when physical radio audio cable is plugged in. */
+  muteBeeps?: boolean;
 }
 
 export function usePhysicalPTT({
@@ -16,9 +18,12 @@ export function usePhysicalPTT({
   onTransmitEnd,
   enabled = true,
   keepTxInBackground = false,
+  muteBeeps = false,
 }: UsePhysicalPTTOptions = {}) {
   const keepBgRef = useRef(keepTxInBackground);
   keepBgRef.current = keepTxInBackground;
+  const muteBeepsRef = useRef(muteBeeps);
+  muteBeepsRef.current = muteBeeps;
   const [isTransmitting, setIsTransmitting] = useState(false);
   const [lastKeyPressed, setLastKeyPressed] = useState<string>("");
   // pttKey: "AUTO" (accepts Space, Volume Down/Up, PoC PTT, Headset Hook) or custom key code
@@ -42,7 +47,7 @@ export function usePhysicalPTT({
   const startTx = useCallback(() => {
     if (isTxRef.current) return;
     setIsTransmitting(true);
-    beepPlayer?.playTalkGrant();
+    if (!muteBeepsRef.current) beepPlayer?.playTalkGrant();
     if (navigator.vibrate) navigator.vibrate(50);
     onTransmitStart?.();
   }, [onTransmitStart]);
@@ -50,7 +55,7 @@ export function usePhysicalPTT({
   const stopTx = useCallback(() => {
     if (!isTxRef.current) return;
     setIsTransmitting(false);
-    beepPlayer?.playRogerBeep();
+    if (!muteBeepsRef.current) beepPlayer?.playRogerBeep();
     if (navigator.vibrate) navigator.vibrate(30);
     onTransmitEnd?.();
   }, [onTransmitEnd]);
@@ -87,15 +92,11 @@ export function usePhysicalPTT({
       return e.code === pttKey || e.key === pttKey;
     }
 
-    // 2. Default "AUTO" mode: accepts smartphone Volume Down, Volume Up, Headset Hook / Media, and dedicated PoC hardware keys
+    // 2. Default "AUTO" mode: accepts smartphone Volume Down, Volume Up, and dedicated PoC hardware keys
+    // Note: HeadsetHook / MediaPlayPause (79/85) is intentionally excluded from AUTO because 3.5mm TRRS
+    // radio audio cables continuously pull the mic/ring pin to ground and fire phantom HeadsetHook keydowns!
     const isVolumeDown = e.code === "VolumeDown" || e.key === "AudioVolumeDown" || e.keyCode === 25;
     const isVolumeUp = e.code === "VolumeUp" || e.key === "AudioVolumeUp" || e.keyCode === 24;
-    const isHeadset =
-      e.key === "HeadsetHook" ||
-      e.key === "MediaPlayPause" ||
-      e.code === "MediaPlayPause" ||
-      e.keyCode === 79 ||
-      e.keyCode === 85;
 
     const isPocHardware =
       e.keyCode === 138 || // KEY_PTT
@@ -114,7 +115,7 @@ export function usePhysicalPTT({
       e.key === "PTT" ||
       e.code === "PTT";
 
-    return isVolumeDown || isVolumeUp || isHeadset || isPocHardware;
+    return isVolumeDown || isVolumeUp || isPocHardware;
   }, [pttKey]);
 
   // Safety Time-Out Timer (TOT): Auto-release PTT after 60s

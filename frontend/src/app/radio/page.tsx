@@ -521,7 +521,7 @@ export default function RadioPocketMode() {
   const [showCableModal, setShowCableModal] = useState(false);
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedAudioDeviceId, setSelectedAudioDeviceId] = useState<string>("");
-  const [cableNoiseGate, setCableNoiseGate] = useState(-32); // dB Squelch gate
+  const [cableNoiseGate, setCableNoiseGate] = useState(-28); // True time-domain dBFS Squelch gate
   const [cableGain, setCableGain] = useState(1.0); // 0.5x - 3.0x
   const [enableBandpassFilter, setEnableBandpassFilter] = useState(true); // 300Hz-3.4kHz
   const [isCableRxActive, setIsCableRxActive] = useState(false);
@@ -531,6 +531,7 @@ export default function RadioPocketMode() {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
   const voxHangTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const lastRxPlaybackEndMsRef = useRef<number>(0);
   const isTxRef = useRef(false);
   const testToneOscRef = useRef<OscillatorNode | null>(null);
 
@@ -838,6 +839,8 @@ export default function RadioPocketMode() {
 
       source.start(rxNextTimeRef.current);
       rxNextTimeRef.current += audioBuffer.duration;
+      const remainingMs = Math.max(0, (rxNextTimeRef.current - ctx.currentTime) * 1000);
+      lastRxPlaybackEndMsRef.current = performance.now() + remainingMs;
     } catch (e) {
       console.warn("Audio buffer playback error:", e);
     }
@@ -1140,6 +1143,7 @@ export default function RadioPocketMode() {
     lastKeyPressed,
   } = usePhysicalPTT({
     keepTxInBackground: lockscreenPtt,
+    muteBeeps: isCableGatewayActive,
     onTransmitStart: async () => {
       ensureAudioUnlocked();
       // Anti-abuse: if monitor mode, lock PTT and prompt authentication modal
@@ -1393,13 +1397,16 @@ export default function RadioPocketMode() {
         }
 
         const analyser = ctx.createAnalyser();
-        analyser.fftSize = 512;
-        analyser.smoothingTimeConstant = 0.25; // Fast decay so VOX unkeys promptly when speech ends
+        analyser.fftSize = 1024;
+        analyser.smoothingTimeConstant = 0.2;
         lastNode.connect(analyser);
         analyserRef.current = analyser;
 
-        const buffer = new Uint8Array(analyser.frequencyBinCount);
+        // True Time-Domain Float32 PCM buffer for accurate linear dBFS RMS measurement
+        // (Avoids getByteFrequencyData() logarithmic floor bug where -65dB line noise reads as -13dB!)
+        const timeDomainBuf = new Float32Array(analyser.fftSize);
         let lastUiUpdateMs = 0;
+        let consecutiveAttackFrames = 0;
 
         const triggerAutoTxStart = () => {
           if (voxHangTimerRef.current) {
@@ -1436,14 +1443,22 @@ export default function RadioPocketMode() {
 
         const processAudioLevel = () => {
           if (disposed || (!isVoxEnabledRef.current && !isCableGatewayActiveRef.current)) return;
-          analyser.getByteFrequencyData(buffer);
+          analyser.getFloatTimeDomainData(timeDomainBuf);
 
-          let sum = 0;
-          for (let i = 0; i < buffer.length; i++) {
-            sum += buffer[i] * buffer[i];
+          // Remove any residual DC offset from soundcard/TRRS bias before computing true AC RMS
+          let mean = 0;
+          for (let i = 0; i < timeDomainBuf.length; i++) {
+            mean += timeDomainBuf[i];
           }
-          const rms = Math.sqrt(sum / buffer.length);
-          const db = rms > 0 ? 20 * Math.log10(rms / 255) : -100;
+          mean /= timeDomainBuf.length;
+
+          let sumSq = 0;
+          for (let i = 0; i < timeDomainBuf.length; i++) {
+            const ac = timeDomainBuf[i] - mean;
+            sumSq += ac * ac;
+          }
+          const rms = Math.sqrt(sumSq / timeDomainBuf.length);
+          const db = rms > 0.00001 ? Math.max(-100, 20 * Math.log10(rms)) : -100;
 
           const nowMs = performance.now();
           if (nowMs - lastUiUpdateMs >= 80) {
@@ -1451,14 +1466,28 @@ export default function RadioPocketMode() {
             setCurrentMicDb(Math.round(db));
           }
 
-          // 1. CABLE GATEWAY CARRIER (COS/SQUELCH DETECT WITH HYSTERESIS)
+          // Half-Duplex Echo Lockout (450ms tail after Web RX finishes playing to HT)
+          // Prevents Web RX audio or TRRS cable crosstalk from immediately re-triggering Cable/VOX PTT!
+          const isRxHoldoff = !isTxRef.current && nowMs < lastRxPlaybackEndMsRef.current + 450;
+
+          // 1. CABLE GATEWAY CARRIER (COS/SQUELCH DETECT WITH 6dB HYSTERESIS + 4-FRAME DEBOUNCE)
           if (isCableGatewayActiveRef.current) {
             const gateAttack = cableNoiseGateRef.current;
-            const gateRelease = gateAttack - 3; // 3 dB Schmitt-trigger hysteresis
-            const hasCarrier = isTxRef.current ? db > gateRelease : db > gateAttack;
+            const gateRelease = gateAttack - 5; // 5 dB Schmitt-trigger hysteresis
+            const rawAbove = isTxRef.current ? db > gateRelease : (!isRxHoldoff && db > gateAttack);
+            if (rawAbove) {
+              consecutiveAttackFrames = Math.min(10, consecutiveAttackFrames + 1);
+            } else {
+              consecutiveAttackFrames = 0;
+            }
+            const hasCarrier = isTxRef.current ? rawAbove : consecutiveAttackFrames >= 4;
             setIsCableRxActive((prev) => (prev !== hasCarrier ? hasCarrier : prev));
             if (!isVoxEnabledRef.current) {
               if (hasCarrier) {
+                if (voxHangTimerRef.current) {
+                  clearTimeout(voxHangTimerRef.current);
+                  voxHangTimerRef.current = null;
+                }
                 triggerAutoTxStart();
               } else {
                 scheduleAutoTxStop(450);
@@ -1469,10 +1498,20 @@ export default function RadioPocketMode() {
           // 2. VOX HANDS-FREE PTT TRIGGER (DUAL-THRESHOLD HYSTERESIS + 550ms HANGOVER)
           if (isVoxEnabledRef.current) {
             const voxAttack = voxThresholdRef.current;
-            const voxRelease = voxAttack - 3; // 3 dB Schmitt-trigger hysteresis
-            const hasSpeech = isTxRef.current ? db > voxRelease : db > voxAttack;
+            const voxRelease = voxAttack - 5; // 5 dB Schmitt-trigger hysteresis
+            const rawSpeech = isTxRef.current ? db > voxRelease : (!isRxHoldoff && db > voxAttack);
+            if (rawSpeech) {
+              consecutiveAttackFrames = Math.min(10, consecutiveAttackFrames + 1);
+            } else if (!isCableGatewayActiveRef.current) {
+              consecutiveAttackFrames = 0;
+            }
+            const hasSpeech = isTxRef.current ? rawSpeech : consecutiveAttackFrames >= 3;
 
             if (hasSpeech) {
+              if (voxHangTimerRef.current) {
+                clearTimeout(voxHangTimerRef.current);
+                voxHangTimerRef.current = null;
+              }
               triggerAutoTxStart();
             } else {
               scheduleAutoTxStop(550);
@@ -2543,11 +2582,22 @@ export default function RadioPocketMode() {
                   onChange={(e) => setCableNoiseGate(Number(e.target.value))}
                   className="w-full accent-amber-400"
                 />
-                <div className="flex justify-between text-[9px] text-slate-500">
+                <div className="flex items-center justify-between text-[9px] text-slate-500">
                   <span>-60 dB (Sensitif)</span>
-                  <span>-32 dB (Normal)</span>
+                  <span>-28 dB (Normal)</span>
                   <span>-10 dB (Ketat)</span>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    // Auto-set squelch gate 8 dB above current idle cable noise floor (clamped -50..-12 dB)
+                    const autoGate = Math.min(-12, Math.max(-50, currentMicDb + 8));
+                    setCableNoiseGate(autoGate);
+                  }}
+                  className="mt-1.5 w-full py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/70 border border-amber-700/60 text-amber-300 text-[10px] font-bold transition-colors"
+                >
+                  ⚡ Kalibrasi Squelch Otomatis (+8 dB di atas Noise Saat Ini)
+                </button>
               </div>
 
               {/* Live Signal Meter */}
