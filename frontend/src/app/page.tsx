@@ -581,11 +581,29 @@ export default function DashboardPage() {
           </button>
         </div>
 
-        {/* Active Transmissions Flight Deck (Multi-RX Stack: TG A on top, TG B below it, etc.) */}
-        {activeTxList && activeTxList.length > 0 ? (
-          <div className="space-y-3">
-            {activeTxList.map((tx, idx) => {
-              const firstIdxForThisTg = activeTxList.findIndex(t => Number(t.talkgroup) === Number(tx.talkgroup));
+        {/* Active Transmissions Flight Deck (Stable TG-Sorted Stack; Single Calm Card in Anti-Flicker Mode) */}
+        {(() => {
+          const sortedActiveTx = [...(activeTxList || [])].sort(
+            (a, b) => Number(a.talkgroup) - Number(b.talkgroup)
+          );
+          const displayedTxList = antiFlickerMode
+            ? sortedActiveTx.length > 0
+              ? [
+                  sortedActiveTx.find((t) =>
+                    selectedTgFilter !== null
+                      ? Number(t.talkgroup) === Number(selectedTgFilter)
+                      : audibleTg !== null
+                      ? Number(t.talkgroup) === Number(audibleTg)
+                      : false
+                  ) || sortedActiveTx[0],
+                ]
+              : []
+            : sortedActiveTx;
+
+          return displayedTxList.length > 0 ? (
+          <div className="space-y-3 min-h-[124px]">
+            {displayedTxList.map((tx, idx) => {
+              const firstIdxForThisTg = displayedTxList.findIndex(t => Number(t.talkgroup) === Number(tx.talkgroup));
               const isCardAudible =
                 !isMuted &&
                 idx === firstIdxForThisTg &&
@@ -806,7 +824,8 @@ export default function DashboardPage() {
               </span>
             </div>
           </div>
-        )}
+        );
+        })()}
 
         {/* Cockpit Avionics Telemetry Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
