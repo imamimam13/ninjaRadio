@@ -581,24 +581,112 @@ export default function DashboardPage() {
           </button>
         </div>
 
-        {/* Active Transmissions Flight Deck (Stable TG-Sorted Stack; Single Calm Card in Anti-Flicker Mode) */}
-        {(() => {
+        {/* Active Transmissions Flight Deck */}
+        {antiFlickerMode ? (() => {
+          // Fixed-position Multi-TG Grid: cards NEVER appear/disappear or shift layout; they simply light up GREEN when TX!
+          const tgMap = new Map<number, { tg: number; name: string; active?: typeof activeTxList[number] }>();
+          // Seed from recent Last Heard & active TX so every active/monitored TG has a permanent fixed slot
+          for (const lh of lastHeard || []) {
+            const t = Number(lh.talkgroup || 0);
+            if (t > 0 && !tgMap.has(t)) {
+              tgMap.set(t, { tg: t, name: lh.tg_name || `Talkgroup ${t}` });
+            }
+          }
+          for (const tx of activeTxList || []) {
+            const t = Number(tx.talkgroup || 0);
+            if (t > 0) {
+              const prev = tgMap.get(t);
+              tgMap.set(t, { tg: t, name: tx.tg_name || prev?.name || `Talkgroup ${t}`, active: tx });
+            }
+          }
+          if (tgMap.size === 0) {
+            [1025, 510, 5109, 51024, 510990, 510991].forEach((t) => {
+              tgMap.set(t, { tg: t, name: `Talkgroup ${t}` });
+            });
+          }
+          const fixedCards = Array.from(tgMap.values()).sort((a, b) => a.tg - b.tg);
+
+          return (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {fixedCards.map((slot) => {
+                const tx = slot.active;
+                const isTxNow = !!tx;
+                const isCardAudible =
+                  isTxNow &&
+                  !isMuted &&
+                  (selectedTgFilter !== null
+                    ? Number(selectedTgFilter) === slot.tg
+                    : audibleTg !== null
+                    ? Number(audibleTg) === slot.tg
+                    : true);
+
+                return (
+                  <div
+                    key={`fixed_tg_${slot.tg}`}
+                    onClick={() => {
+                      ensureAudioUnlocked();
+                      handleSelectTgFilter(selectedTgFilter === slot.tg ? null : slot.tg);
+                      setIsMuted(false);
+                    }}
+                    className={`rounded-2xl p-4 border-2 cursor-pointer select-none ${
+                      isTxNow
+                        ? "bg-emerald-950/90 border-emerald-400 shadow-[0_0_18px_rgba(16,185,129,0.28)]"
+                        : selectedTgFilter === slot.tg
+                        ? "bg-[#0c1524] border-cyan-500/70"
+                        : "bg-[#0a101b]/90 border-slate-800/90 hover:border-slate-700"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                            isTxNow ? "bg-emerald-400" : "bg-slate-600"
+                          }`}
+                        />
+                        <span className={`font-mono font-black text-base ${isTxNow ? "text-emerald-300" : "text-cyan-300"}`}>
+                          TG {slot.tg}
+                        </span>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
+                          isTxNow
+                            ? "bg-emerald-400 text-slate-950"
+                            : "bg-slate-800 text-slate-400"
+                        }`}
+                      >
+                        {isTxNow ? (isCardAudible ? "● TX • AUDIO" : "● TX") : "STANDBY"}
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] text-slate-400 truncate mt-0.5">{slot.name}</div>
+
+                    <div className="mt-2.5 pt-2 border-t border-slate-800/70 min-h-[42px] flex flex-col justify-center">
+                      {isTxNow && tx ? (
+                        <>
+                          <div className="text-sm font-heading font-black text-white truncate">
+                            {tx.callsign} {tx.name && tx.name !== tx.callsign ? `• ${tx.name}` : ""}
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] font-mono text-emerald-200/90 mt-0.5">
+                            <span className="truncate">{tx.mode}</span>
+                            <span className="shrink-0 ml-2">TS{tx.slot}</span>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-[11px] font-mono text-slate-500">
+                          {selectedTgFilter === slot.tg ? "🔒 Terkunci di speaker • Menunggu TX..." : "Hening • Klik untuk kunci TG"}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })() : (() => {
           const sortedActiveTx = [...(activeTxList || [])].sort(
             (a, b) => Number(a.talkgroup) - Number(b.talkgroup)
           );
-          const displayedTxList = antiFlickerMode
-            ? sortedActiveTx.length > 0
-              ? [
-                  sortedActiveTx.find((t) =>
-                    selectedTgFilter !== null
-                      ? Number(t.talkgroup) === Number(selectedTgFilter)
-                      : audibleTg !== null
-                      ? Number(t.talkgroup) === Number(audibleTg)
-                      : false
-                  ) || sortedActiveTx[0],
-                ]
-              : []
-            : sortedActiveTx;
+          const displayedTxList = sortedActiveTx;
 
           return displayedTxList.length > 0 ? (
           <div className="space-y-3 min-h-[124px]">
