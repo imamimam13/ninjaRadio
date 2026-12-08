@@ -48,6 +48,7 @@ export default function TeamSpeakPage() {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [telemetry, setTelemetry] = useState<any>(null);
   const [bots, setBots] = useState<TSBot[]>([]);
+  const [botEvents, setBotEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [customToken, setCustomToken] = useState<string | null>(null);
   const [isGeneratingToken, setIsGeneratingToken] = useState<boolean>(false);
@@ -106,11 +107,25 @@ export default function TeamSpeakPage() {
       }
     };
 
+    const fetchBotLogs = async () => {
+      try {
+        const res = await fetch("/api/teamspeak/logs");
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.events)) {
+            setBotEvents(data.events);
+          }
+        }
+      } catch {}
+    };
+
     fetchTelemetry();
     fetchBots();
+    fetchBotLogs();
     const interval = setInterval(() => {
       fetchTelemetry();
       fetchBots();
+      fetchBotLogs();
     }, 3500);
     return () => clearInterval(interval);
   }, []);
@@ -566,6 +581,52 @@ export default function TeamSpeakPage() {
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* Bot Kick / Ban / Disconnect Security Log Panel */}
+          <div className="bg-[#0b121e]/90 border border-rose-900/50 rounded-2xl p-4 sm:p-5 space-y-3 shadow-lg">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-400" />
+                <h2 className="text-sm font-bold text-white font-heading">
+                  Log Kejadian Bot TS3 (Kick / Ban / Disconnect)
+                </h2>
+              </div>
+              <span className="text-[11px] font-mono text-slate-400">
+                {botEvents.length} kejadian tercatat
+              </span>
+            </div>
+
+            {botEvents.length === 0 ? (
+              <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-xs font-mono text-emerald-400/90">
+                ✓ Semua bot aman — belum ada kejadian kick, ban, atau pemutusan paksa dari server TS3 tujuan.
+              </div>
+            ) : (
+              <div className="max-h-60 overflow-y-auto space-y-1.5 font-mono text-xs pr-1">
+                {botEvents.map((ev, idx) => (
+                  <div
+                    key={`${ev.ts}_${idx}`}
+                    className={`p-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-1 ${
+                      ev.level === "ERROR"
+                        ? "bg-rose-950/50 border-rose-700/60 text-rose-200"
+                        : "bg-amber-950/40 border-amber-700/50 text-amber-200"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900/90 text-slate-300">
+                        {ev.ts ? new Date(ev.ts * 1000).toLocaleTimeString([], { hour12: false }) : "-"}
+                      </span>
+                      <span className="font-bold text-white">{ev.bot}</span>
+                      <span className="text-cyan-300">@ {ev.server}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-rose-900/80 text-rose-200 text-[10px] font-bold">
+                        {ev.event}
+                      </span>
+                    </div>
+                    <div className="text-[11px] opacity-90">{ev.detail}</div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </main>
       </AdminGuard>

@@ -213,7 +213,7 @@ services:
       - TZ=${TZ:-Asia/Jakarta}
       - NINJA_CONFIG_FILE=/app/ninja_data/config.json
       - TS3_IDENTITIES_FILE=/app/data/ts3_identities.json
-      - TS3_FLEET_API_BIND=127.0.0.1:58913
+      - TS3_FLEET_API_BIND=0.0.0.0:58913
     volumes:
       - ./bridge-teamspeak/data:/app/data
       - ninjaradio_data:/app/ninja_data:ro
