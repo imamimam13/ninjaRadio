@@ -54,6 +54,29 @@ const formatLastHeardTime = (ts: string | number | undefined): string => {
 export default function DashboardPage() {
   const { lastHeard, activeTx, activeTxList, incomingAudio, isConnected } = useLiveMonitor();
   const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [antiFlickerMode, setAntiFlickerMode] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const saved = localStorage.getItem("ninjaradio_anti_flicker");
+      if (saved !== null) {
+        setAntiFlickerMode(saved === "1" || saved === "true");
+      } else if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setAntiFlickerMode(true);
+      }
+    } catch {}
+  }, []);
+
+  const toggleAntiFlicker = () => {
+    setAntiFlickerMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("ninjaradio_anti_flicker", next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  };
   const rxAudioCtxRef = useRef<AudioContext | null>(null);
   const rxInputNodeRef = useRef<AudioNode | null>(null);
   const rxNextTimeRef = useRef<number>(0);
@@ -541,7 +564,23 @@ export default function DashboardPage() {
       <Navbar isConnected={isConnected} />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 py-4 space-y-4">
-        
+        {/* Photosensitive-Safe / Anti-Flicker Toggle Bar */}
+        <div className="flex items-center justify-end">
+          <button
+            type="button"
+            onClick={toggleAntiFlicker}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-mono font-bold border transition-colors ${
+              antiFlickerMode
+                ? "bg-emerald-950/80 border-emerald-500/70 text-emerald-300"
+                : "bg-slate-900/80 border-slate-700/70 text-slate-300 hover:border-cyan-500/60 hover:text-cyan-300"
+            }`}
+            title="Matikan animasi berkedip/flicker pada indikator TX untuk kenyamanan mata (Photosensitive-Safe)"
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>{antiFlickerMode ? "Anti-Flicker: AKTIF (Tenang)" : "Anti-Flicker: OFF"}</span>
+          </button>
+        </div>
+
         {/* Active Transmissions Flight Deck (Multi-RX Stack: TG A on top, TG B below it, etc.) */}
         {activeTxList && activeTxList.length > 0 ? (
           <div className="space-y-3">
@@ -557,7 +596,7 @@ export default function DashboardPage() {
               return (
               <div
                 key={tx.id || `${tx.dmr_id}_${tx.talkgroup}_${tx.slot}`}
-                className={`relative overflow-hidden rounded-2xl p-4 sm:p-5 transition-all duration-300 border-2 shadow-lg ${
+                className={`relative overflow-hidden rounded-2xl p-4 sm:p-5 ${antiFlickerMode ? "" : "transition-all duration-300"} border-2 shadow-lg ${
                   isCardAudible
                     ? "bg-gradient-to-r from-emerald-950/90 via-[#0a121e] to-slate-950 border-emerald-500/80 shadow-[0_0_25px_rgba(16,185,129,0.25)]"
                     : "bg-gradient-to-r from-slate-950/90 via-[#080d17] to-slate-950 border-slate-700/60 opacity-90 shadow-sm"
@@ -581,7 +620,9 @@ export default function DashboardPage() {
                     >
                       <Radio
                         className={`w-7 h-7 sm:w-8 sm:h-8 ${
-                          idx === 0 ? "text-emerald-400 animate-bounce" : "text-cyan-400 animate-pulse"
+                          idx === 0
+                            ? `text-emerald-400 ${antiFlickerMode ? "" : "animate-bounce"}`
+                            : `text-cyan-400 ${antiFlickerMode ? "" : "animate-pulse"}`
                         }`}
                       />
                     </div>
@@ -722,14 +763,23 @@ export default function DashboardPage() {
                           </button>
                         </div>
                       </div>
-                      <AudioVisualizer 
-                        isActive={isCardAudible} 
-                        mode={vizMode} 
-                        color={isCardAudible ? "bg-emerald-400" : "bg-slate-500"} 
-                        barsCount={16} 
-                        rssiValue={tx.rssi}
-                        analyserNode={rxAnalyser}
-                      />
+                      {antiFlickerMode ? (
+                        <div className="h-10 flex items-center justify-between px-3 rounded-lg bg-slate-900/90 border border-slate-800 text-[11px] font-mono">
+                          <span className={isCardAudible ? "text-emerald-400 font-bold" : "text-slate-400"}>
+                            {isCardAudible ? "● AUDIO AKTIF (TENANG)" : "○ STANDBY"}
+                          </span>
+                          <span className="text-slate-400">{tx.rssi || "Digital IP"}</span>
+                        </div>
+                      ) : (
+                        <AudioVisualizer 
+                          isActive={isCardAudible} 
+                          mode={vizMode} 
+                          color={isCardAudible ? "bg-emerald-400" : "bg-slate-500"} 
+                          barsCount={16} 
+                          rssiValue={tx.rssi}
+                          analyserNode={rxAnalyser}
+                        />
+                      )}
                     </div>
                   </div>
                 </div>
@@ -741,7 +791,9 @@ export default function DashboardPage() {
           <div className="bg-[#0b121e]/90 border border-cyan-900/40 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg">
             <div className="flex items-center gap-3 text-slate-300 text-xs sm:text-sm">
               <div className="relative flex h-3 w-3">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                {!antiFlickerMode && (
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                )}
                 <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
               </div>
               <span className="font-mono text-xs text-slate-300">
