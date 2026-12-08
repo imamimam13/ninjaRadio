@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useLiveMonitor, registerAudioRxListener, AudioRxData } from "@/hooks/useLiveMonitor";
+import { useBinaryAudioHub } from "@/hooks/useBinaryAudioHub";
 import { usePhysicalPTT } from "@/hooks/usePhysicalPTT";
 import { useMediaSession } from "@/hooks/useMediaSession";
 import { AudioVisualizer } from "@/components/AudioVisualizer";
@@ -779,21 +780,10 @@ export default function RadioPocketMode() {
     return () => window.removeEventListener("ninja_tx_rejected", handleRejection);
   }, []);
 
-  const scheduleRxChunk = (audioChunk: AudioRxData) => {
+  const scheduleRxInt16 = (int16: Int16Array) => {
     try {
       const ctx = rxAudioCtxRef.current;
-      if (!ctx) return;
-
-      const binaryStr = atob(audioChunk.pcm);
-      const len = binaryStr.length;
-      const safeLen = len - (len % 2);
-      if (safeLen < 2) return;
-
-      const bytes = new Uint8Array(safeLen);
-      for (let i = 0; i < safeLen; i++) {
-        bytes[i] = binaryStr.charCodeAt(i);
-      }
-      const int16 = new Int16Array(bytes.buffer, 0, safeLen / 2);
+      if (!ctx || int16.length < 2) return;
 
       const float32 = new Float32Array(int16.length);
       for (let i = 0; i < int16.length; i++) {
@@ -846,7 +836,68 @@ export default function RadioPocketMode() {
     }
   };
 
+  const scheduleRxChunk = (audioChunk: AudioRxData) => {
+    try {
+      const ctx = rxAudioCtxRef.current;
+      if (!ctx) return;
+
+      const binaryStr = atob(audioChunk.pcm);
+      const len = binaryStr.length;
+      const safeLen = len - (len % 2);
+      if (safeLen < 2) return;
+
+      const bytes = new Uint8Array(safeLen);
+      for (let i = 0; i < safeLen; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      const int16 = new Int16Array(bytes.buffer, 0, safeLen / 2);
+      scheduleRxInt16(int16);
+    } catch (e) {
+      console.warn("Audio buffer playback error:", e);
+    }
+  };
+
+  const isHubConnectedRef = useRef<boolean>(false);
+
+  const {
+    isHubConnected,
+    sendBinaryTxPcm,
+    sendBinaryHeartbeat,
+    sendBinaryUnkey,
+  } = useBinaryAudioHub({
+    tg: currentTg.id,
+    slot: currentTimeSlot,
+    callsign: activeProfile.callsign,
+    dmrId: activeProfile.dmrId,
+    mode: isCableGatewayActive ? "gateway" : "radio",
+    enabled: true,
+    onRxAudio: (frame) => {
+      if (isMutedRef.current || isTxRef.current) return;
+      const incomingTg = Number(frame.tg || 0);
+      const tunedTg = Number(currentTgRef.current?.id || 0);
+      if (tunedTg > 0 && incomingTg !== tunedTg && incomingTg !== 9990) return;
+      ensureAudioUnlocked();
+      const ctx = rxAudioCtxRef.current;
+      if (!ctx) return;
+      if (ctx.state === "suspended") {
+        ctx.resume().then(() => setAudioUnlocked(true)).catch(() => {});
+      }
+      scheduleRxInt16(frame.pcm16);
+    },
+    onTxRejected: (reason) => {
+      setTxFirewallAlert(reason);
+      beepPlayer?.playRogerBeep();
+      if (isTxRef.current) stopTxRef.current?.();
+    },
+  });
+
+  useEffect(() => {
+    isHubConnectedRef.current = isHubConnected;
+  }, [isHubConnected]);
+
   const playAudioChunk = (audioChunk: AudioRxData) => {
+    // When Rust Binary Audio Hub is active, skip duplicate JSON Base64 audio frames on /ws/live
+    if (isHubConnectedRef.current) return;
     // Half-duplex lockout: Do not play incoming audio while user is transmitting or muted
     if (!audioChunk || !audioChunk.pcm) return;
     if (isMutedRef.current || isTxRef.current) return;
@@ -1065,6 +1116,14 @@ export default function RadioPocketMode() {
             pcm16[i] = Math.max(-32768, Math.min(32767, Math.round(scaled[i] * limiterScale)));
           }
 
+          const prof = activeProfileRef.current;
+          if (
+            isHubConnectedRef.current &&
+            sendBinaryTxPcm(pcm16, tgNum, currentTimeSlotRef.current, prof.callsign, prof.dmrId)
+          ) {
+            continue;
+          }
+
           const uint8 = new Uint8Array(pcm16.buffer);
           let binary = "";
           for (let i = 0; i < uint8.byteLength; i++) {
@@ -1072,7 +1131,6 @@ export default function RadioPocketMode() {
           }
           const b64 = btoa(binary);
 
-          const prof = activeProfileRef.current;
           sendJson({
             type: "AUDIO_TX",
             pcm: b64,
@@ -1162,6 +1220,9 @@ export default function RadioPocketMode() {
       if (txHeartbeatIntervalRef.current) clearInterval(txHeartbeatIntervalRef.current);
       txHeartbeatIntervalRef.current = setInterval(() => {
         if (!isTxRef.current) return;
+        if (isHubConnectedRef.current && sendBinaryHeartbeat(targetTgNum, currentTimeSlot, activeProfile.dmrId)) {
+          return;
+        }
         sendJson({
           type: "PTT_HEARTBEAT",
           tg: targetTgNum,
@@ -1217,16 +1278,18 @@ export default function RadioPocketMode() {
       // Stop real microphone audio streaming
       stopLiveMicrophoneStream();
 
-      // Send unkey event to WebSocket audio streamer
-      sendJson({
-        type: "AUDIO_TX",
-        pcm: null,
-        is_tx: false,
-        tg: targetTgNum,
-        slot: currentTimeSlot,
-        callsign: activeProfile.callsign,
-        dmr_id: activeProfile.dmrId,
-      });
+      // Send unkey event to Rust Binary Audio Hub (and legacy WS fallback if needed)
+      if (!isHubConnectedRef.current || !sendBinaryUnkey(targetTgNum, currentTimeSlot, activeProfile.dmrId)) {
+        sendJson({
+          type: "AUDIO_TX",
+          pcm: null,
+          is_tx: false,
+          tg: targetTgNum,
+          slot: currentTimeSlot,
+          callsign: activeProfile.callsign,
+          dmr_id: activeProfile.dmrId,
+        });
+      }
 
       const scToken = typeof window !== "undefined" ? localStorage.getItem("ninjaradio_selfcare_token") : null;
       fetch("/api/ptt/transmit", {
@@ -1703,6 +1766,16 @@ export default function RadioPocketMode() {
             <SlidersVertical className="w-3 h-3 text-cyan-400 flex-shrink-0" />
             <span>{pttMode === "hold" ? "HOLD" : "TOGGLE"}</span>
           </button>
+
+          {/* Dedicated 24/7 RF Gateway Page Shortcut */}
+          <Link
+            href="/gateway"
+            className="px-1.5 py-0.5 rounded-lg text-[10px] font-mono font-black border border-emerald-800/70 bg-emerald-950/60 text-emerald-300 hover:border-emerald-400 flex items-center gap-1 transition-all"
+            title="Buka Halaman Khusus RF Gateway 24/7 (HT Kabel Bawaan TRRS Tanpa Soundcard & Rig USB-Serial)"
+          >
+            <Cable className="w-3 h-3 text-emerald-400 flex-shrink-0" />
+            <span>GW</span>
+          </Link>
 
           {/* Audio Cable Gateway Toggle */}
           <button

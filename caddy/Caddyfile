@@ -15,6 +15,11 @@
         reverse_proxy backend:8000
     }
 
+    # High-Performance Native Binary Audio Hub (Per-TG /radio, /gateway & Dashboard)
+    handle /ws/audio* {
+        reverse_proxy audio-hub:8090
+    }
+
     # Live Real-time WebSocket Stream for Last Heard Feed & PTT Telemetry
     handle /ws/* {
         reverse_proxy backend:8000

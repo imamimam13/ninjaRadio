@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Navbar } from "@/components/Navbar";
 import { useLiveMonitor, registerAudioRxListener, AudioRxData } from "@/hooks/useLiveMonitor";
+import { useBinaryAudioHub } from "@/hooks/useBinaryAudioHub";
 import { AudioVisualizer } from "@/components/AudioVisualizer";
 import { beepPlayer } from "@/components/BeepPlayer";
 import { 
@@ -186,21 +187,10 @@ export default function DashboardPage() {
     rxSuspendedQueueRef.current = [];
   };
 
-  const scheduleDashboardRxChunk = (audioChunk: AudioRxData) => {
+  const scheduleDashboardRxInt16 = (int16: Int16Array) => {
     try {
       const ctx = rxAudioCtxRef.current;
-      if (!ctx) return;
-
-      const binaryStr = atob(audioChunk.pcm);
-      const len = binaryStr.length;
-      const safeLen = len - (len % 2);
-      if (safeLen < 2) return;
-
-      const bytes = new Uint8Array(safeLen);
-      for (let i = 0; i < safeLen; i++) {
-        bytes[i] = binaryStr.charCodeAt(i);
-      }
-      const int16 = new Int16Array(bytes.buffer, 0, safeLen / 2);
+      if (!ctx || int16.length < 2) return;
 
       const float32 = new Float32Array(int16.length);
       for (let i = 0; i < int16.length; i++) {
@@ -244,6 +234,94 @@ export default function DashboardPage() {
     }
   };
 
+  const scheduleDashboardRxChunk = (audioChunk: AudioRxData) => {
+    try {
+      const ctx = rxAudioCtxRef.current;
+      if (!ctx) return;
+
+      const binaryStr = atob(audioChunk.pcm);
+      const len = binaryStr.length;
+      const safeLen = len - (len % 2);
+      if (safeLen < 2) return;
+
+      const bytes = new Uint8Array(safeLen);
+      for (let i = 0; i < safeLen; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      const int16 = new Int16Array(bytes.buffer, 0, safeLen / 2);
+      scheduleDashboardRxInt16(int16);
+    } catch (e) {
+      console.warn("Dashboard audio playback note:", e);
+    }
+  };
+
+  const isDashHubConnectedRef = useRef<boolean>(false);
+
+  const { isHubConnected: isDashHubConnected } = useBinaryAudioHub({
+    tg: 0, // All-TG Monitor stream for Dashboard
+    slot: 2,
+    callsign: "DASHBOARD",
+    dmrId: 0,
+    mode: "radio",
+    enabled: true,
+    onRxAudio: (frame) => {
+      if (isMutedRef.current) return;
+      const chunkTg = Number(frame.tg || 0);
+      const now = Date.now();
+
+      if (selectedTgFilterRef.current !== null) {
+        const lockedTg = Number(selectedTgFilterRef.current);
+        if (chunkTg !== lockedTg) return;
+        if (activeAudibleTgRef.current !== lockedTg) {
+          stopAllScheduledRxSources();
+          activeAudibleTgRef.current = lockedTg;
+          setAudibleTg(lockedTg);
+        }
+        lastAudiblePacketTimeRef.current = now;
+      } else {
+        const isIncomingBgPeer = chunkTg === 555 || chunkTg === 200;
+        const isCurrentBgPeer = activeAudibleTgRef.current === 555 || activeAudibleTgRef.current === 200;
+        const hangoverMs = isCurrentBgPeer ? 600 : 2200;
+        const isLockActive =
+          activeAudibleTgRef.current !== null &&
+          (now - lastAudiblePacketTimeRef.current < hangoverMs || (!isCurrentBgPeer && rxActiveSourcesRef.current.length > 0));
+        if (isLockActive) {
+          if (chunkTg !== activeAudibleTgRef.current) {
+            if (isCurrentBgPeer && !isIncomingBgPeer) {
+              stopAllScheduledRxSources();
+              activeAudibleTgRef.current = chunkTg;
+              setAudibleTg(chunkTg);
+              lastAudiblePacketTimeRef.current = now;
+            } else {
+              return;
+            }
+          } else {
+            lastAudiblePacketTimeRef.current = now;
+          }
+        } else {
+          if (activeAudibleTgRef.current !== null && activeAudibleTgRef.current !== chunkTg && isCurrentBgPeer) {
+            stopAllScheduledRxSources();
+          }
+          activeAudibleTgRef.current = chunkTg;
+          setAudibleTg(chunkTg);
+          lastAudiblePacketTimeRef.current = now;
+        }
+      }
+
+      ensureAudioUnlocked();
+      const ctx = rxAudioCtxRef.current;
+      if (!ctx) return;
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+      scheduleDashboardRxInt16(frame.pcm16);
+    },
+  });
+
+  useEffect(() => {
+    isDashHubConnectedRef.current = isDashHubConnected;
+  }, [isDashHubConnected]);
+
   const flushDashboardRxQueue = () => {
     if (rxSuspendedQueueRef.current.length === 0) return;
     const queued = rxSuspendedQueueRef.current.splice(0, rxSuspendedQueueRef.current.length);
@@ -254,6 +332,7 @@ export default function DashboardPage() {
 
   // Real-time Audio Dispatcher (Anti-Collision Priority Gate & Dynamic Hangover Lock)
   const playAudioChunk = (audioChunk: AudioRxData) => {
+    if (isDashHubConnectedRef.current) return;
     if (!audioChunk || !audioChunk.pcm || isMutedRef.current) return;
 
     const chunkTg = Number(audioChunk.tg || 0);

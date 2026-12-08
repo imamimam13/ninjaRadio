@@ -149,16 +149,13 @@ services:
     networks:
       - ninjaradio_net
 
-  # 3c. SvxLink & EchoLink Multi-TG <--> Direct DMR Audio Bridge Pool
+  # 3c. SvxReflector Multi-TG High-Performance Native Client Pool
   svxlink-bridge:
     build:
-      context: ./bridge-svxlink
+      context: ./bridge-svxlink-core
       dockerfile: Dockerfile
     container_name: ninjaradio_svxlink_bridge
     restart: unless-stopped
-    ports:
-      - "5198-5199:5198-5199/udp"
-      - "5200:5200/tcp"
     environment:
       - SVX_HOST=svxreflector
       - SVX_PORT=5300
@@ -168,12 +165,13 @@ services:
       - DMR_USRP_PORT=${USRP_AUDIO_PORT:-32345}
       - SVX_BRIDGE_RX_PORT=12348
       - SVX_BRIDGE_HTTP_PORT=12349
+      - CONFIG_PATH=/app/data/config.json
+      - NINJARADIO_DB_PATH=/app/data/ninjaradio.db
       - DEFAULT_TALKGROUP=${DEFAULT_TALKGROUP}
     depends_on:
       - svxreflector
       - core
     volumes:
-      - ./bridge-svxlink:/app
       - ninjaradio_data:/app/data
     networks:
       ninjaradio_net:
@@ -203,19 +201,21 @@ services:
           - zello-bridge
           - bridge-zello
 
-  # 3e. TeamSpeak 3 Headless Audio Bot Bridge (Anti Phone-Home)
+  # 3e. TeamSpeak 3 High-Performance Native Multi-Server Bot Engine
   teamspeak-bridge:
     build:
-      context: ./bridge-teamspeak
+      context: ./bridge-teamspeak-core
       dockerfile: Dockerfile
     container_name: ninjaradio_ts3_bridge
     restart: always
     network_mode: host
+    environment:
+      - TZ=${TZ:-Asia/Jakarta}
+      - NINJA_CONFIG_FILE=/app/ninja_data/config.json
+      - TS3_IDENTITIES_FILE=/app/data/ts3_identities.json
+      - TS3_FLEET_API_BIND=127.0.0.1:58913
     volumes:
       - ./bridge-teamspeak/data:/app/data
-      - ./bridge-teamspeak/plugins:/app/plugins:ro
-      - ./bridge-teamspeak/sync_bots.py:/app/sync_bots.py:ro
-      - ./bridge-teamspeak/entrypoint.sh:/app/entrypoint.sh:ro
       - ninjaradio_data:/app/ninja_data:ro
     depends_on:
       - teamspeak-server
@@ -250,6 +250,28 @@ services:
       - core
     networks:
       - ninjaradio_net
+
+  # 4b. High-Performance Native Binary Audio Hub (Per-TG /radio, /gateway & Dashboard)
+  audio-hub:
+    build:
+      context: ./audio-hub
+      dockerfile: Dockerfile
+    container_name: ninjaradio_audio_hub
+    restart: unless-stopped
+    environment:
+      - TZ=${TZ:-Asia/Jakarta}
+      - AUDIO_HUB_HTTP_BIND=0.0.0.0:8090
+      - AUDIO_HUB_UDP_BIND=0.0.0.0:12360
+      - CORE_INGRESS_ADDR=core:32100
+      - NINJARADIO_DB_PATH=/app/data/ninjaradio.db
+    volumes:
+      - ninjaradio_data:/app/data:ro
+    depends_on:
+      - core
+    networks:
+      ninjaradio_net:
+        aliases:
+          - audio-hub
 
   # 5. Next.js 14 Responsive PWA Frontend (Supports 2.4" Screen & Desktop)
   frontend:

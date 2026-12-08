@@ -62,6 +62,15 @@
   - High-Fidelity Vocoder: `mbelib-neo` AMBE+2 vocoder dengan adaptive smoothing dan FFT synthesis.
   - Zello Channel Gateway Bi-Directional Bridge.
   - Core Engine Mutual Exclusion TG Lock (Zero collision antara HT, Gateway, dan Peer).
-- **Aturan Ketat**: Setiap perubahan di masa mendatang HARUS menjadikan commit `8bee8c4` ini sebagai baseline acuan dan DILARANG merusak alur pipeline yang telah stabil ini.
+- **Aturan Ketat**: Setiap perubahan di masa mendatang HARUS menjadikan commit `8bee8c4` dan `v2.7.0-golden` (`ad0aa34`) ini sebagai baseline acuan dan DILARANG merusak alur pipeline yang telah stabil ini.
+
+## 9. Verified Golden Stable Milestone: v2.7.0-golden (ad0aa34)
+- **Tag Rilis**: `v2.7.0-golden` (Commit `ad0aa34` di `origin/main`).
+- **Tambahan Stabilitas Terverifikasi**:
+  - Self-Care Approve/Save multi-row guard & Paired DMR ID single-active-TG isolation.
+  - Mumble Two-Way Direct DMR (`OPUS_APPLICATION_VOIP` 28 kbps, per-bot TX/watchdog isolation, Auto-Allow TX parity).
+  - Per-TG `is_rx_busy` collision isolation di `core_engine.py` & fast 0.45s SvxLink loopback holdoff.
+  - `/radio` Audio Cable Gateway True AC dBFS (`getFloatTimeDomainData`) + TRRS `HeadsetHook` exclusion + muted UI tones saat mode kabel aktif.
+
 
 
