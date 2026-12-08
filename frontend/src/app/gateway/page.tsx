@@ -21,7 +21,7 @@ import {
   Info,
 } from "lucide-react";
 
-const PRESET_TGS = [
+const DEFAULT_PRESET_TGS = [
   { id: 1025, name: "Nusantara Link 1 (Bridi)", slot: 2 as 1 | 2 },
   { id: 510, name: "Indo National DMR", slot: 2 as 1 | 2 },
   { id: 5109, name: "RAPI Nusantara", slot: 1 as 1 | 2 },
@@ -38,6 +38,9 @@ type SerialCosMode = "AUDIO" | "CTS" | "DSR" | "DCD";
 
 export default function DedicatedRfGatewayPage() {
   const [activeProfile, setActiveProfile] = useState<UserProfile>(DEFAULT_MONITOR_PROFILE);
+  const [presetTgs, setPresetTgs] = useState(DEFAULT_PRESET_TGS);
+  const [isEditingPresets, setIsEditingPresets] = useState<boolean>(false);
+  const [draftPresets, setDraftPresets] = useState(DEFAULT_PRESET_TGS);
   const [targetTg, setTargetTg] = useState<number>(1025);
   const [customTgInput, setCustomTgInput] = useState<string>("1025");
   const [targetSlot, setTargetSlot] = useState<1 | 2>(2);
@@ -155,6 +158,14 @@ export default function DedicatedRfGatewayPage() {
         const p = JSON.parse(savedProf);
         if (p && p.dmrId > 0 && p.callsign !== "SWL-MONITOR") {
           setActiveProfile(p);
+        }
+      }
+      const savedPresets = localStorage.getItem("ninjaradio_gw_presets");
+      if (savedPresets) {
+        const parsed = JSON.parse(savedPresets);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setPresetTgs(parsed);
+          setDraftPresets(parsed);
         }
       }
       const savedGw = localStorage.getItem("ninjaradio_rf_gateway_cfg");
@@ -890,51 +901,143 @@ export default function DedicatedRfGatewayPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Talkgroup Selection */}
           <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-white flex items-center gap-2">
                 <Radio className="w-4 h-4 text-cyan-400" />
                 Talkgroup & TimeSlot Tujuan
               </h2>
-              <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs font-mono">
+              <div className="flex items-center gap-1.5">
                 <button
-                  onClick={() => setTargetSlot(1)}
-                  className={`px-2.5 py-1 rounded ${
-                    targetSlot === 1 ? "bg-cyan-600 text-slate-950 font-bold" : "text-slate-400"
+                  type="button"
+                  onClick={() => {
+                    if (!isEditingPresets) {
+                      setDraftPresets(presetTgs.map((p) => ({ ...p })));
+                      setIsEditingPresets(true);
+                    } else {
+                      setIsEditingPresets(false);
+                    }
+                  }}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-mono border transition ${
+                    isEditingPresets
+                      ? "bg-amber-600 border-amber-500 text-slate-950 font-bold"
+                      : "bg-slate-950 border-slate-700 text-slate-300 hover:border-cyan-500"
                   }`}
                 >
-                  TS1
+                  {isEditingPresets ? "Batal" : "✏️ Edit Preset"}
                 </button>
-                <button
-                  onClick={() => setTargetSlot(2)}
-                  className={`px-2.5 py-1 rounded ${
-                    targetSlot === 2 ? "bg-cyan-600 text-slate-950 font-bold" : "text-slate-400"
-                  }`}
-                >
-                  TS2
-                </button>
+                <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs font-mono">
+                  <button
+                    onClick={() => setTargetSlot(1)}
+                    className={`px-2.5 py-1 rounded ${
+                      targetSlot === 1 ? "bg-cyan-600 text-slate-950 font-bold" : "text-slate-400"
+                    }`}
+                  >
+                    TS1
+                  </button>
+                  <button
+                    onClick={() => setTargetSlot(2)}
+                    className={`px-2.5 py-1 rounded ${
+                      targetSlot === 2 ? "bg-cyan-600 text-slate-950 font-bold" : "text-slate-400"
+                    }`}
+                  >
+                    TS2
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              {PRESET_TGS.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => {
-                    setTargetTg(t.id);
-                    setCustomTgInput(String(t.id));
-                    setTargetSlot(t.slot);
-                  }}
-                  className={`px-2.5 py-2 rounded-lg text-left border transition ${
-                    targetTg === t.id
-                      ? "bg-cyan-950/80 border-cyan-500 text-cyan-200"
-                      : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
-                  }`}
-                >
-                  <div className="text-xs font-mono font-bold">TG {t.id}</div>
-                  <div className="text-[10px] text-slate-400 truncate">{t.name}</div>
-                </button>
-              ))}
-            </div>
+            {isEditingPresets ? (
+              <div className="space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                  {draftPresets.map((item, idx) => (
+                    <div key={idx} className="flex items-center gap-1.5 bg-slate-950 p-1.5 rounded-lg border border-slate-800">
+                      <input
+                        type="number"
+                        value={item.id || ""}
+                        onChange={(e) => {
+                          const next = [...draftPresets];
+                          next[idx] = { ...next[idx], id: Number(e.target.value) || 0 };
+                          setDraftPresets(next);
+                        }}
+                        className="w-20 bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-xs font-mono text-cyan-300"
+                        placeholder="TG"
+                      />
+                      <input
+                        type="text"
+                        value={item.name}
+                        onChange={(e) => {
+                          const next = [...draftPresets];
+                          next[idx] = { ...next[idx], name: e.target.value };
+                          setDraftPresets(next);
+                        }}
+                        className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-xs text-slate-200"
+                        placeholder="Nama TG"
+                      />
+                      <select
+                        value={item.slot}
+                        onChange={(e) => {
+                          const next = [...draftPresets];
+                          next[idx] = { ...next[idx], slot: Number(e.target.value) === 1 ? 1 : 2 };
+                          setDraftPresets(next);
+                        }}
+                        className="bg-slate-900 border border-slate-700 rounded px-1 py-1 text-[11px] font-mono text-slate-300"
+                      >
+                        <option value={1}>TS1</option>
+                        <option value={2}>TS2</option>
+                      </select>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setDraftPresets(DEFAULT_PRESET_TGS.map((p) => ({ ...p })))}
+                    className="text-[11px] font-mono text-slate-400 hover:text-amber-300 underline"
+                  >
+                    Reset Default
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cleaned = draftPresets.map((p) => ({
+                        id: Number(p.id) || 1025,
+                        name: (p.name || `TG ${p.id}`).trim(),
+                        slot: (p.slot === 1 ? 1 : 2) as 1 | 2,
+                      }));
+                      setPresetTgs(cleaned);
+                      try {
+                        localStorage.setItem("ninjaradio_gw_presets", JSON.stringify(cleaned));
+                      } catch {}
+                      setIsEditingPresets(false);
+                    }}
+                    className="px-3.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 text-xs font-bold"
+                  >
+                    Simpan Preset
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {presetTgs.map((t, i) => (
+                  <button
+                    key={`${t.id}_${i}`}
+                    onClick={() => {
+                      setTargetTg(t.id);
+                      setCustomTgInput(String(t.id));
+                      setTargetSlot(t.slot);
+                    }}
+                    className={`px-2.5 py-2 rounded-lg text-left border transition ${
+                      targetTg === t.id
+                        ? "bg-cyan-950/80 border-cyan-500 text-cyan-200"
+                        : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
+                    }`}
+                  >
+                    <div className="text-xs font-mono font-bold">TG {t.id}</div>
+                    <div className="text-[10px] text-slate-400 truncate">{t.name}</div>
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="flex gap-2">
               <input
