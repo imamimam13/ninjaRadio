@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { Navbar } from "@/components/Navbar";
 import { AdminGuard } from "@/components/AdminGuard";
 import { useLiveMonitor } from "@/hooks/useLiveMonitor";
-import { getSavedAdminPin } from "@/lib/adminAuth";
+import { getSavedAdminPin, ADMIN_AUTH_EVENT } from "@/lib/adminAuth";
 import {
   UserCheck, UserX, Ban, CheckCircle2, AlertTriangle, RefreshCw, Shield, KeyRound
 } from "lucide-react";
@@ -63,6 +63,7 @@ export default function AdminRegistrationsPage() {
   const [allowZello, setAllowZello] = useState(false);
   const [zelloUsername, setZelloUsername] = useState("");
   const [saving, setSaving] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const loadData = async (filter = statusFilter) => {
     const pin = getSavedAdminPin();
@@ -88,10 +89,14 @@ export default function AdminRegistrationsPage() {
 
   useEffect(() => {
     loadData(statusFilter);
+    const onAuthChange = () => loadData(statusFilter);
+    window.addEventListener(ADMIN_AUTH_EVENT, onAuthChange);
+    return () => window.removeEventListener(ADMIN_AUTH_EVENT, onAuthChange);
   }, [statusFilter]);
 
   const openApproveModal = (item: AdminUserItem) => {
     setEditing(item);
+    setModalError(null);
     setAllowWeb(item.status === "APPROVED" ? item.allow_web : item.req_web);
     setAllowDmr(item.status === "APPROVED" ? item.allow_dmr : item.req_dmr);
     setAllowSvx(item.status === "APPROVED" ? item.allow_svxlink : item.req_svxlink);
@@ -106,6 +111,8 @@ export default function AdminRegistrationsPage() {
     if (!editing) return;
     const pin = getSavedAdminPin();
     setSaving(true);
+    setModalError(null);
+    setError(null);
     try {
       const res = await fetch(`/api/admin/registrations/${editing.id}/approve`, {
         method: "POST",
@@ -124,7 +131,16 @@ export default function AdminRegistrationsPage() {
       if (res.ok) {
         setEditing(null);
         await loadData(statusFilter);
+      } else {
+        const d = await res.json().catch(() => ({}));
+        const msg = d.detail || `Gagal menyimpan & approve (HTTP ${res.status}).`;
+        setModalError(msg);
+        setError(msg);
       }
+    } catch (err: any) {
+      const msg = err?.message || "Gagal menghubungi server saat menyimpan approval.";
+      setModalError(msg);
+      setError(msg);
     } finally {
       setSaving(false);
     }
@@ -137,12 +153,22 @@ export default function AdminRegistrationsPage() {
     );
     if (reason === null) return;
     const pin = getSavedAdminPin();
-    await fetch(`/api/admin/registrations/${item.id}/${action}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Admin-Pin": pin },
-      body: JSON.stringify({ reason }),
-    });
-    await loadData(statusFilter);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/registrations/${item.id}/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Pin": pin },
+        body: JSON.stringify({ reason }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.detail || `Gagal memproses aksi ${action} (HTTP ${res.status}).`);
+        return;
+      }
+      await loadData(statusFilter);
+    } catch (err: any) {
+      setError(err?.message || `Gagal menghubungi server untuk aksi ${action}.`);
+    }
   };
 
   const handleAdminResetPassword = async (item: AdminUserItem) => {
@@ -391,6 +417,11 @@ export default function AdminRegistrationsPage() {
                       onChange={(e) => setZelloUsername(e.target.value)}
                       className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-sm"
                     />
+                  </div>
+                )}
+                {modalError && (
+                  <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs">
+                    {modalError}
                   </div>
                 )}
                 <div className="flex justify-end gap-2 pt-2">
