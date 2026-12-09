@@ -95,30 +95,25 @@ services:
       - ts3_data:/app/data
       - ts3_files:/app/files
 
-  # 3. Mumble VoIP <--> DMR USRP Audio Bridge Bot (Verified Golden v2.7.0 Audio Pipeline)
+  # 3. Mumble Multi-Server Native Audio Bridge Engine (48kHz Opus)
   mumble-bridge:
     build:
-      context: ./bridge-mumble
+      context: ./bridge-mumble-core
       dockerfile: Dockerfile
     container_name: ninjaradio_mumble_bridge
     restart: unless-stopped
     environment:
       - MUMBLE_HOST=mumble-server
       - MUMBLE_PORT=64738
-      - MUMBLE_USER=NinjaRadio-Gateway
       - MUMBLE_PASSWORD=
-      - MUMBLE_CHANNEL=NinjaRadio-Nasional
-      - MUMBLE_ROOM_MAP=NinjaRadio-Nasional:510,NinjaRadio-Nusantara:5109,NinjaRadio-Darurat:5108,NinjaRadio-Worldwide:91
-      - MUMBLE_SUPERUSER_PASSWORD=${MUMBLE_SUPERUSER_PASSWORD:-ninjaradio_admin}
       - DMR_USRP_HOST=core
       - DMR_USRP_PORT=${USRP_AUDIO_PORT:-32345}
-      - TARGET_TG=510
-      - ENABLE_MUMBLE_CHAT_NOTIF=true
+      - CONFIG_PATH=/app/data/config.json
+      - NINJARADIO_DB_PATH=/app/data/ninjaradio.db
     depends_on:
       - mumble-server
       - core
     volumes:
-      - ./bridge-mumble:/app
       - ninjaradio_data:/app/data
       - mumble_data:/mumble_data:rw
     networks:
@@ -149,16 +144,13 @@ services:
     networks:
       - ninjaradio_net
 
-  # 3c. SvxLink & EchoLink Multi-TG <--> Direct DMR Audio Bridge Pool (Verified Golden v2.7.0 Audio Pipeline)
+  # 3c. SvxReflector Multi-TG High-Performance Native Client Pool (16kHz Opus)
   svxlink-bridge:
     build:
-      context: ./bridge-svxlink
+      context: ./bridge-svxlink-core
       dockerfile: Dockerfile
     container_name: ninjaradio_svxlink_bridge
     restart: unless-stopped
-    ports:
-      - "5198-5199:5198-5199/udp"
-      - "5200:5200/tcp"
     environment:
       - SVX_HOST=svxreflector
       - SVX_PORT=5300
@@ -168,12 +160,13 @@ services:
       - DMR_USRP_PORT=${USRP_AUDIO_PORT:-32345}
       - SVX_BRIDGE_RX_PORT=12348
       - SVX_BRIDGE_HTTP_PORT=12349
+      - CONFIG_PATH=/app/data/config.json
+      - NINJARADIO_DB_PATH=/app/data/ninjaradio.db
       - DEFAULT_TALKGROUP=${DEFAULT_TALKGROUP}
     depends_on:
       - svxreflector
       - core
     volumes:
-      - ./bridge-svxlink:/app
       - ninjaradio_data:/app/data
     networks:
       ninjaradio_net:
