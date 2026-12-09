@@ -612,6 +612,8 @@ export default function SettingsPage() {
   const [mumbleBots, setMumbleBots] = useState<Array<{
     name: string;
     channel: string;
+    server?: string;
+    password?: string;
     tg: number;
     slot: number;
     status: string;
@@ -620,6 +622,8 @@ export default function SettingsPage() {
   const [showMoveBotModal, setShowMoveBotModal] = useState(false);
   const [selectedBotForMove, setSelectedBotForMove] = useState<any>(null);
   const [newBotName, setNewBotName] = useState("");
+  const [newBotServer, setNewBotServer] = useState("");
+  const [newBotPassword, setNewBotPassword] = useState("");
   const [newBotChannel, setNewBotChannel] = useState("");
   const [newBotTg, setNewBotTg] = useState(510);
   const [newBotSlot, setNewBotSlot] = useState(2);
@@ -669,6 +673,8 @@ export default function SettingsPage() {
     }
     setIsCustomBotChannel(false);
     setNewBotName("");
+    setNewBotServer("");
+    setNewBotPassword("");
     setNewBotSlot(2);
     setShowAddBotModal(true);
     try {
@@ -706,6 +712,8 @@ export default function SettingsPage() {
         body: JSON.stringify({
           name: newBotName.trim(),
           channel: newBotChannel.trim(),
+          server: newBotServer.trim(),
+          password: newBotPassword.trim(),
           tg: Number(newBotTg) || 510,
           slot: Number(newBotSlot) || 2
         })
@@ -2267,6 +2275,13 @@ export default function SettingsPage() {
                         </div>
 
                         <div className="flex items-center justify-between text-[11px] font-mono text-slate-300 pt-1 border-t border-slate-800/80">
+                          <span className="text-slate-400">Server Mumble:</span>
+                          <span className="text-emerald-300 font-bold truncate max-w-[60%]">
+                            {bot.server ? bot.server : "Server Lokal (64738)"}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between text-[11px] font-mono text-slate-300">
                           <span className="text-slate-400">Ruangan Aktif:</span>
                           <span className="text-purple-300 font-bold flex items-center gap-1">
                             <Volume2 className="w-3 h-3 text-purple-400" />
@@ -3685,6 +3700,33 @@ PASSPHRASE: ${newPeerPassword || "password"}`}
                   className="w-full px-3 py-2 bg-[#05080f] border border-slate-700 focus:border-cyan-400 rounded-xl text-white outline-none"
                 />
                 <p className="text-[10px] text-slate-500 mt-0.5">Nama bot yang akan tampil di aplikasi Mumla / Mumble.</p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-400 mb-1 font-semibold">Server Mumble Tujuan (Opsional)</label>
+                  <input
+                    type="text"
+                    placeholder="Kosongkan = Lokal | contoh: mumble.komunitas.id:64738"
+                    value={newBotServer}
+                    onChange={(e) => {
+                      setNewBotServer(e.target.value);
+                      if (e.target.value.trim()) setIsCustomBotChannel(true);
+                    }}
+                    className="w-full px-3 py-2 bg-[#05080f] border border-slate-700 focus:border-emerald-400 rounded-xl text-emerald-300 outline-none"
+                  />
+                  <p className="text-[10px] text-slate-500 mt-0.5">Isi host:port untuk menanam bot ke server Mumble luar.</p>
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1 font-semibold">Password Server (Opsional)</label>
+                  <input
+                    type="password"
+                    placeholder="Kosongkan jika tanpa password"
+                    value={newBotPassword}
+                    onChange={(e) => setNewBotPassword(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#05080f] border border-slate-700 focus:border-cyan-400 rounded-xl text-white outline-none"
+                  />
+                </div>
               </div>
 
               <div>
