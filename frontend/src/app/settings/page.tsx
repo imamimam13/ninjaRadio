@@ -176,6 +176,80 @@ export default function SettingsPage() {
   const [serverColorCode, setServerColorCode] = useState(1);
   const [serverTxPwr, setServerTxPwr] = useState(25);
 
+  // Telegram QSO Blackbox (Zero-Disk Cloud Voice Recorder)
+  const [tbEnabled, setTbEnabled] = useState(false);
+  const [tbBotToken, setTbBotToken] = useState("");
+  const [tbChatId, setTbChatId] = useState("");
+  const [tbThreadId, setTbThreadId] = useState("");
+  const [tbTgs, setTbTgs] = useState("*");
+  const [tbMinDur, setTbMinDur] = useState(2.0);
+  const [tbSaving, setTbSaving] = useState(false);
+  const [tbTesting, setTbTesting] = useState(false);
+  const [tbMsg, setTbMsg] = useState("");
+
+  useEffect(() => {
+    fetch("/api/telegram-blackbox/config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.config) {
+          setTbEnabled(!!d.config.enabled);
+          setTbBotToken(d.config.bot_token || "");
+          setTbChatId(d.config.chat_id || "");
+          setTbThreadId(d.config.thread_id || "");
+          setTbTgs(d.config.tgs || "*");
+          setTbMinDur(Number(d.config.min_duration ?? 2.0));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSaveTelegramBlackbox = async () => {
+    setTbSaving(true);
+    setTbMsg("");
+    try {
+      const res = await fetch("/api/telegram-blackbox/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          enabled: tbEnabled,
+          bot_token: tbBotToken.trim(),
+          chat_id: tbChatId.trim(),
+          thread_id: tbThreadId.trim(),
+          tgs: tbTgs.trim() || "*",
+          min_duration: tbMinDur,
+        }),
+      });
+      const data = await res.json();
+      setTbMsg(res.ok ? "✅ Pengaturan Telegram QSO Blackbox tersimpan!" : `❌ ${data.detail || "Gagal menyimpan"}`);
+    } catch (e: any) {
+      setTbMsg(`❌ Error: ${e?.message || e}`);
+    } finally {
+      setTbSaving(false);
+    }
+  };
+
+  const handleTestTelegramBlackbox = async () => {
+    setTbTesting(true);
+    setTbMsg("");
+    try {
+      const res = await fetch("/api/telegram-blackbox/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bot_token: tbBotToken.trim(),
+          chat_id: tbChatId.trim(),
+          thread_id: tbThreadId.trim(),
+        }),
+      });
+      const data = await res.json();
+      setTbMsg(res.ok ? `✅ ${data.message || "Pesan tes terkirim ke Telegram!"}` : `❌ ${data.detail || "Gagal kirim tes"}`);
+    } catch (e: any) {
+      setTbMsg(`❌ Error: ${e?.message || e}`);
+    } finally {
+      setTbTesting(false);
+    }
+  };
+
   // 2. Hotspot MMDVM Master Config
   const [hotspotPort, setHotspotPort] = useState(62031);
   const [hotspotPassword, setHotspotPassword] = useState("ninjaradio_pass");
@@ -1538,6 +1612,106 @@ export default function SettingsPage() {
                         : "bg-[#080d17] border border-slate-800 text-slate-300 cursor-default"
                     }`}
                   />
+                </div>
+              </div>
+
+              {/* Telegram QSO Blackbox (Zero-Disk Cloud Audio Recorder) */}
+              <div className="mt-6 pt-5 border-t border-cyan-900/40 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-heading font-black text-sm text-sky-300 flex items-center gap-2">
+                      📨 Telegram QSO Blackbox (Rekaman Percakapan ke Telegram)
+                    </h4>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Otomatis rekam QSO di RAM (0% disk VPS) dan kirim langsung sebagai audio playable ke Grup/Channel Telegram.
+                    </p>
+                  </div>
+                  <label className="inline-flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 rounded-xl bg-slate-900 border border-sky-800/50 text-xs font-bold text-sky-200">
+                    <input
+                      type="checkbox"
+                      checked={tbEnabled}
+                      onChange={(e) => setTbEnabled(e.target.checked)}
+                      className="accent-sky-400 w-4 h-4"
+                    />
+                    {tbEnabled ? "AKTIF" : "NONAKTIF"}
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">Telegram Bot Token (dari @BotFather)</label>
+                    <input
+                      type="password"
+                      placeholder="123456789:AAH..."
+                      value={tbBotToken}
+                      onChange={(e) => setTbBotToken(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl font-mono text-sm bg-[#05080f] border border-sky-800/60 text-sky-200"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">Chat ID / Channel ID</label>
+                    <input
+                      type="text"
+                      placeholder="-1001234567890"
+                      value={tbChatId}
+                      onChange={(e) => setTbChatId(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl font-mono text-sm bg-[#05080f] border border-sky-800/60 text-sky-200"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">Filter Talkgroup (`*` = semua, atau `51024,510991`)</label>
+                    <input
+                      type="text"
+                      placeholder="*"
+                      value={tbTgs}
+                      onChange={(e) => setTbTgs(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl font-mono text-sm bg-[#05080f] border border-sky-800/60 text-sky-200"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-400 mb-1 font-semibold">Durasi Min (detik)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={0.5}
+                        max={30}
+                        value={tbMinDur}
+                        onChange={(e) => setTbMinDur(Number(e.target.value))}
+                        className="w-full px-3 py-2.5 rounded-xl font-mono text-sm bg-[#05080f] border border-sky-800/60 text-sky-200"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1 font-semibold">Topic ID (opsional)</label>
+                      <input
+                        type="text"
+                        placeholder="Kosongkan jika bukan Forum"
+                        value={tbThreadId}
+                        onChange={(e) => setTbThreadId(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl font-mono text-sm bg-[#05080f] border border-sky-800/60 text-sky-200"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={tbSaving}
+                    onClick={handleSaveTelegramBlackbox}
+                    className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold shadow"
+                  >
+                    {tbSaving ? "Menyimpan..." : "Simpan Telegram Blackbox"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={tbTesting}
+                    onClick={handleTestTelegramBlackbox}
+                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-sky-700/50 disabled:opacity-50 text-sky-200 text-xs font-bold"
+                  >
+                    {tbTesting ? "Mengirim Tes..." : "Tes Kirim Telegram"}
+                  </button>
+                  {tbMsg && <span className="text-xs font-semibold text-sky-200">{tbMsg}</span>}
                 </div>
               </div>
             </div>
