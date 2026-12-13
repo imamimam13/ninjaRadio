@@ -324,6 +324,21 @@ export default function AccountPage() {
     }
   };
 
+  const handleClearWhitelistIp = async () => {
+    setActionMsg(null);
+    const res = await fetch("/api/selfcare/dvswitch/whitelist-ip", {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setUser(data);
+      setActionMsg("Lock IP DVSwitch dihapus — sekarang bebas digunakan dari IP manapun.");
+    } else {
+      setActionMsg(data.detail || "Gagal menghapus lock IP.");
+    }
+  };
+
   const handleRequestServices = async (e: React.FormEvent) => {
     e.preventDefault();
     setActionMsg(null);
@@ -625,12 +640,22 @@ export default function AccountPage() {
                       </span>
                     </div>
                     {user.allow_dvswitch && (
-                      <button
-                        onClick={handleWhitelistIp}
-                        className="w-full py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-300 flex items-center justify-center gap-1.5"
-                      >
-                        <Wifi className="w-3.5 h-3.5" /> Whitelist IP Saya untuk DVSwitch
-                      </button>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={handleWhitelistIp}
+                          className="flex-1 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-300 flex items-center justify-center gap-1.5"
+                        >
+                          <Wifi className="w-3.5 h-3.5" /> Whitelist IP Saya
+                        </button>
+                        {user.dvswitch_allowed_ip && (
+                          <button
+                            onClick={handleClearWhitelistIp}
+                            className="px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-semibold"
+                          >
+                            Hapus Lock IP
+                          </button>
+                        )}
+                      </div>
                     )}
                     <div className="flex items-center justify-between pt-1 border-t border-slate-800">
                       <span className="text-slate-300">Zello Username:</span>
