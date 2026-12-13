@@ -210,6 +210,12 @@ export default function SettingsPage() {
   const [ysfId, setYsfId] = useState("51099");
   const [ysfName, setYsfName] = useState("ID-NINJARADIO");
   const [ysfDesc, setYsfDesc] = useState("NinjaRadio YSF");
+  const [ysfDgids, setYsfDgids] = useState<Array<{ dgid: number; target_tg: number; description: string }>>([
+    { dgid: 0, target_tg: 1025, description: "BRIDISV / Utama" },
+    { dgid: 10, target_tg: 510, description: "Nasional" },
+    { dgid: 24, target_tg: 51024, description: "ROIPM" },
+    { dgid: 91, target_tg: 510991, description: "Sahabat Nusantara" },
+  ]);
   const [ysfExtEnabled, setYsfExtEnabled] = useState(false);
   const [ysfExtHost, setYsfExtHost] = useState("");
   const [ysfExtPort, setYsfExtPort] = useState(42000);
@@ -227,6 +233,9 @@ export default function SettingsPage() {
           setYsfId(d.config.reflector_id || "51099");
           setYsfName(d.config.reflector_name || "ID-NINJARADIO");
           setYsfDesc(d.config.description || "NinjaRadio YSF");
+          if (Array.isArray(d.config.dgid_rooms) && d.config.dgid_rooms.length > 0) {
+            setYsfDgids(d.config.dgid_rooms);
+          }
           setYsfExtEnabled(!!d.config.ext_enabled);
           setYsfExtHost(d.config.ext_host || "");
           setYsfExtPort(Number(d.config.ext_port || 42000));
@@ -256,6 +265,7 @@ export default function SettingsPage() {
           reflector_id: ysfId.trim() || "51099",
           reflector_name: ysfName.trim().toUpperCase() || "ID-NINJARADIO",
           description: ysfDesc.trim() || "NinjaRadio YSF",
+          dgid_rooms: ysfDgids,
           ext_enabled: ysfExtEnabled,
           ext_host: ysfExtHost.trim(),
           ext_port: Number(ysfExtPort) || 42000,
@@ -2565,6 +2575,79 @@ export default function SettingsPage() {
                     <label className="block text-slate-400 mb-1 font-semibold">Deskripsi</label>
                     <input type="text" maxLength={14} value={ysfDesc} onChange={(e) => setYsfDesc(e.target.value)} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-amber-800/60 text-amber-200" />
                   </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-amber-200">Mapping DG-ID (00–99) → Talkgroup (Port 42000):</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const used = new Set(ysfDgids.map((r) => r.dgid));
+                        let nextDgid = 1;
+                        while (used.has(nextDgid) && nextDgid < 99) nextDgid++;
+                        setYsfDgids([...ysfDgids, { dgid: nextDgid, target_tg: 1025, description: "" }]);
+                      }}
+                      className="px-3 py-1 rounded-lg bg-amber-900/40 hover:bg-amber-800/60 border border-amber-600/50 text-amber-200 text-xs font-bold"
+                    >
+                      + Tambah DG-ID (00–99)
+                    </button>
+                  </div>
+                  {ysfDgids.map((r, idx) => (
+                    <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-slate-950/60 border border-slate-800 rounded-xl p-2 text-xs">
+                      <div className="col-span-2">
+                        <input
+                          type="number"
+                          min={0}
+                          max={99}
+                          value={r.dgid}
+                          onChange={(e) => {
+                            const copy = [...ysfDgids];
+                            copy[idx] = { ...copy[idx], dgid: Math.max(0, Math.min(99, Number(e.target.value))) };
+                            setYsfDgids(copy);
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg font-mono text-center font-bold bg-[#05080f] border border-amber-800/60 text-amber-300"
+                          title="DG-ID (00-99)"
+                        />
+                      </div>
+                      <div className="col-span-4">
+                        <input
+                          type="number"
+                          value={r.target_tg}
+                          onChange={(e) => {
+                            const copy = [...ysfDgids];
+                            copy[idx] = { ...copy[idx], target_tg: Number(e.target.value) };
+                            setYsfDgids(copy);
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg font-mono bg-[#05080f] border border-slate-700 text-white"
+                          placeholder="TG"
+                        />
+                      </div>
+                      <div className="col-span-5">
+                        <input
+                          type="text"
+                          value={r.description}
+                          onChange={(e) => {
+                            const copy = [...ysfDgids];
+                            copy[idx] = { ...copy[idx], description: e.target.value };
+                            setYsfDgids(copy);
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg bg-[#05080f] border border-slate-700 text-slate-200"
+                          placeholder="Label / Nama TG"
+                        />
+                      </div>
+                      <div className="col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setYsfDgids(ysfDgids.filter((_, i) => i !== idx))}
+                          className="px-2 py-1 rounded-lg bg-rose-900/40 hover:bg-rose-800/60 text-rose-300 font-bold"
+                          title="Hapus DG-ID"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
                 <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3">
