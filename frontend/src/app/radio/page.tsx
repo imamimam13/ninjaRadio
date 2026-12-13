@@ -802,11 +802,11 @@ export default function RadioPocketMode() {
       const isBurstStart = !rxNextTimeRef.current || rxNextTimeRef.current < now;
 
       if (isBurstStart) {
-        // 150ms jitter cushion bridges TDMA DMR bursts (60-80ms interval) seamlessly
-        rxNextTimeRef.current = now + 0.15;
-      } else if (rxNextTimeRef.current > now + 0.85) {
-        // Clock drift recovery: bring buffer back to stable 150ms cushion
-        rxNextTimeRef.current = now + 0.15;
+        // 180ms jitter cushion bridges TDMA DMR bursts & public internet jitter seamlessly
+        rxNextTimeRef.current = now + 0.18;
+      } else if (rxNextTimeRef.current > now + 1.1) {
+        // Clock drift recovery: bring buffer back to stable 180ms cushion
+        rxNextTimeRef.current = now + 0.18;
       }
 
       const audioBuffer = ctx.createBuffer(1, float32.length, 8000);

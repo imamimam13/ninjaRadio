@@ -230,9 +230,9 @@ export default function DashboardPage() {
 
       const now = ctx.currentTime;
       if (!rxNextTimeRef.current || rxNextTimeRef.current < now) {
-        rxNextTimeRef.current = now + 0.15;
-      } else if (rxNextTimeRef.current > now + 0.85) {
-        rxNextTimeRef.current = now + 0.15;
+        rxNextTimeRef.current = now + 0.22;
+      } else if (rxNextTimeRef.current > now + 1.2) {
+        rxNextTimeRef.current = now + 0.22;
       }
 
       const audioBuffer = ctx.createBuffer(1, float32.length, 8000);
