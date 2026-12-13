@@ -1040,6 +1040,30 @@ export default function SettingsPage() {
 
   // 1-Click Live Room Switcher
   const [quickMoveBot, setQuickMoveBot] = useState<TeamSpeakBotBridge | null>(null);
+  const [quickMoveServerChannels, setQuickMoveServerChannels] = useState<Array<[number, string]>>([]);
+
+  useEffect(() => {
+    if (!quickMoveBot) {
+      setQuickMoveServerChannels([]);
+      return;
+    }
+    fetch("/api/teamspeak/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const bots: any[] = d?.bots || [];
+        const match = bots.find(
+          (b) =>
+            (b.name || "").trim().toLowerCase() === (quickMoveBot.name || "").trim().toLowerCase() ||
+            (b.server || "").trim().toLowerCase() === (quickMoveBot.server || "").trim().toLowerCase()
+        );
+        if (match && Array.isArray(match.channels) && match.channels.length > 0) {
+          setQuickMoveServerChannels(match.channels);
+        } else {
+          setQuickMoveServerChannels([]);
+        }
+      })
+      .catch(() => setQuickMoveServerChannels([]));
+  }, [quickMoveBot]);
   const [quickMoveCustomRoom, setQuickMoveCustomRoom] = useState("");
   const [isMovingLive, setIsMovingLive] = useState(false);
 
@@ -4575,9 +4599,44 @@ PASSPHRASE: ${newPeerPassword || "password"}`}
 
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                <span>⚡ Pilih Ruangan Tersimpan (1-Klik Langsung Pindah):</span>
+                <span>
+                  {quickMoveServerChannels.length > 0
+                    ? `⚡ Daftar Room Server Tujuan (${quickMoveBot.server || "TS3"}) — 1-Klik Pindah:`
+                    : "⚡ Pilih Ruangan Tersimpan (1-Klik Langsung Pindah):"}
+                </span>
               </label>
-              {ts3Rooms && ts3Rooms.length > 0 ? (
+              {quickMoveServerChannels.length > 0 ? (
+                <div className="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                  {quickMoveServerChannels.map(([cid, cname]) => {
+                    const isCurrent =
+                      String(quickMoveBot.channel) === String(cid) ||
+                      (quickMoveBot.channel || "").trim().toLowerCase() === cname.trim().toLowerCase();
+                    return (
+                      <button
+                        key={cid}
+                        type="button"
+                        disabled={isMovingLive}
+                        onClick={() => handleQuickMoveTs3Bot(quickMoveBot.name, String(cid))}
+                        className={`p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between cursor-pointer ${
+                          isCurrent
+                            ? "bg-cyan-950/80 border-cyan-400 text-cyan-200 ring-1 ring-cyan-400"
+                            : "bg-[#05080f] border-slate-800 hover:border-cyan-500/70 hover:bg-slate-850 text-slate-300"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between w-full">
+                          <span className="font-bold text-xs flex items-center gap-1.5 text-white truncate">
+                            <span>📻</span> {cname}
+                          </span>
+                          {isCurrent && (
+                            <span className="text-[9px] px-1 py-0.2 bg-cyan-500 text-black font-black rounded ml-1">AKTIF</span>
+                          )}
+                        </div>
+                        <span className="text-[10px] text-slate-400 mt-1 font-mono">Channel ID: {cid}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : ts3Rooms && ts3Rooms.length > 0 ? (
                 <div className="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
                   {ts3Rooms.map((r, i) => (
                     <button
