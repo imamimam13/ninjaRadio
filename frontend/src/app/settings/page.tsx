@@ -187,12 +187,15 @@ export default function SettingsPage() {
   const [tbTesting, setTbTesting] = useState(false);
   const [tbMsg, setTbMsg] = useState("");
 
-  // M17 Digital Voice (UDP 17000 — Codec2 3200)
+  // M17 Digital Voice Multi-Module (UDP 17000 — Codec2 3200)
   const [m17Enabled, setM17Enabled] = useState(true);
   const [m17Callsign, setM17Callsign] = useState("M17-NJA");
-  const [m17Module, setM17Module] = useState("A");
-  const [m17Tg, setM17Tg] = useState(1025);
-  const [m17Slot, setM17Slot] = useState(2);
+  const [m17Modules, setM17Modules] = useState<Array<{ module: string; target_tg: number; slot: number; description: string }>>([
+    { module: "A", target_tg: 1025, slot: 2, description: "BRIDISV / Utama" },
+    { module: "B", target_tg: 510, slot: 2, description: "Nasional" },
+    { module: "C", target_tg: 51024, slot: 2, description: "ROIPM" },
+    { module: "D", target_tg: 510991, slot: 2, description: "Sahabat Nusantara" },
+  ]);
   const [m17ExtEnabled, setM17ExtEnabled] = useState(false);
   const [m17ExtHost, setM17ExtHost] = useState("");
   const [m17ExtPort, setM17ExtPort] = useState(17000);
@@ -209,9 +212,9 @@ export default function SettingsPage() {
         if (d?.config) {
           setM17Enabled(!!d.config.enabled);
           setM17Callsign(d.config.reflector_callsign || "M17-NJA");
-          setM17Module(d.config.module || "A");
-          setM17Tg(Number(d.config.target_tg || 1025));
-          setM17Slot(Number(d.config.slot || 2));
+          if (Array.isArray(d.config.modules) && d.config.modules.length > 0) {
+            setM17Modules(d.config.modules);
+          }
           setM17ExtEnabled(!!d.config.ext_enabled);
           setM17ExtHost(d.config.ext_host || "");
           setM17ExtPort(Number(d.config.ext_port || 17000));
@@ -240,9 +243,7 @@ export default function SettingsPage() {
         body: JSON.stringify({
           enabled: m17Enabled,
           reflector_callsign: m17Callsign.trim().toUpperCase() || "M17-NJA",
-          module: m17Module.trim().toUpperCase() || "A",
-          target_tg: Number(m17Tg) || 1025,
-          slot: m17Slot,
+          modules: m17Modules,
           ext_enabled: m17ExtEnabled,
           ext_host: m17ExtHost.trim(),
           ext_port: Number(m17ExtPort) || 17000,
@@ -250,7 +251,10 @@ export default function SettingsPage() {
         }),
       });
       const data = await res.json();
-      setM17Msg(res.ok ? "✅ Pengaturan M17 tersimpan (auto-reload 3 detik)!" : `❌ ${data.detail || "Gagal"}`);
+      if (res.ok && data?.config?.modules) {
+        setM17Modules(data.config.modules);
+      }
+      setM17Msg(res.ok ? `✅ ${data.message || "Pengaturan M17 tersimpan!"}` : `❌ ${data.detail || "Gagal"}`);
     } catch (e: any) {
       setM17Msg(`❌ ${e?.message || e}`);
     } finally {
@@ -2339,26 +2343,95 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                   <div>
-                    <label className="block text-slate-400 mb-1 font-semibold">Reflector Callsign</label>
+                    <label className="block text-slate-400 mb-1 font-semibold">Reflector Callsign (M17)</label>
                     <input type="text" value={m17Callsign} onChange={(e) => setM17Callsign(e.target.value)} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-emerald-800/60 text-emerald-200" />
                   </div>
-                  <div>
-                    <label className="block text-slate-400 mb-1 font-semibold">Module (A-Z)</label>
-                    <input type="text" maxLength={1} value={m17Module} onChange={(e) => setM17Module(e.target.value.toUpperCase())} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-emerald-800/60 text-emerald-200" />
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const used = new Set(m17Modules.map((m) => m.module.toUpperCase()));
+                        const nextMod = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").find((c) => !used.has(c)) || "Z";
+                        setM17Modules([...m17Modules, { module: nextMod, target_tg: 1025, slot: 2, description: "" }]);
+                      }}
+                      className="px-3 py-2 rounded-xl bg-emerald-900/40 hover:bg-emerald-800/60 border border-emerald-600/50 text-emerald-200 text-xs font-bold"
+                    >
+                      + Tambah Module M17 (A–Z)
+                    </button>
                   </div>
-                  <div>
-                    <label className="block text-slate-400 mb-1 font-semibold">Target Talkgroup (TG)</label>
-                    <input type="number" value={m17Tg} onChange={(e) => setM17Tg(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-emerald-800/60 text-emerald-200" />
-                  </div>
-                  <div>
-                    <label className="block text-slate-400 mb-1 font-semibold">TimeSlot</label>
-                    <select value={m17Slot} onChange={(e) => setM17Slot(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-emerald-800/60 text-emerald-200">
-                      <option value={1}>Slot 1</option>
-                      <option value={2}>Slot 2</option>
-                    </select>
-                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {m17Modules.map((m, idx) => (
+                    <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-slate-950/60 border border-slate-800 rounded-xl p-2 text-xs">
+                      <div className="col-span-2">
+                        <input
+                          type="text"
+                          maxLength={1}
+                          value={m.module}
+                          onChange={(e) => {
+                            const copy = [...m17Modules];
+                            copy[idx] = { ...copy[idx], module: e.target.value.toUpperCase() };
+                            setM17Modules(copy);
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg font-mono text-center font-bold bg-[#05080f] border border-emerald-800/60 text-emerald-300"
+                          title="Module (A-Z)"
+                        />
+                      </div>
+                      <div className="col-span-3">
+                        <input
+                          type="number"
+                          value={m.target_tg}
+                          onChange={(e) => {
+                            const copy = [...m17Modules];
+                            copy[idx] = { ...copy[idx], target_tg: Number(e.target.value) };
+                            setM17Modules(copy);
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg font-mono bg-[#05080f] border border-slate-700 text-white"
+                          placeholder="TG"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <select
+                          value={m.slot}
+                          onChange={(e) => {
+                            const copy = [...m17Modules];
+                            copy[idx] = { ...copy[idx], slot: Number(e.target.value) };
+                            setM17Modules(copy);
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg font-mono bg-[#05080f] border border-slate-700 text-white"
+                        >
+                          <option value={1}>TS1</option>
+                          <option value={2}>TS2</option>
+                        </select>
+                      </div>
+                      <div className="col-span-4">
+                        <input
+                          type="text"
+                          value={m.description}
+                          onChange={(e) => {
+                            const copy = [...m17Modules];
+                            copy[idx] = { ...copy[idx], description: e.target.value };
+                            setM17Modules(copy);
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg bg-[#05080f] border border-slate-700 text-slate-200"
+                          placeholder="Label / Nama TG"
+                        />
+                      </div>
+                      <div className="col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setM17Modules(m17Modules.filter((_, i) => i !== idx))}
+                          className="px-2 py-1 rounded-lg bg-rose-900/40 hover:bg-rose-800/60 text-rose-300 font-bold"
+                          title="Hapus module"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
                 <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3">
