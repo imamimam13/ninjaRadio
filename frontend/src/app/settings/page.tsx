@@ -205,6 +205,71 @@ export default function SettingsPage() {
   const [m17Saving, setM17Saving] = useState(false);
   const [m17Msg, setM17Msg] = useState("");
 
+  // YSF Digital Voice Reflector & Gateway (UDP 42000)
+  const [ysfEnabled, setYsfEnabled] = useState(true);
+  const [ysfId, setYsfId] = useState("51099");
+  const [ysfName, setYsfName] = useState("ID-NINJARADIO");
+  const [ysfDesc, setYsfDesc] = useState("NinjaRadio YSF");
+  const [ysfExtEnabled, setYsfExtEnabled] = useState(false);
+  const [ysfExtHost, setYsfExtHost] = useState("");
+  const [ysfExtPort, setYsfExtPort] = useState(42000);
+  const [ysfClients, setYsfClients] = useState<any[]>([]);
+  const [ysfExtConnected, setYsfExtConnected] = useState(false);
+  const [ysfSaving, setYsfSaving] = useState(false);
+  const [ysfMsg, setYsfMsg] = useState("");
+
+  useEffect(() => {
+    fetch("/api/ysf/config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.config) {
+          setYsfEnabled(!!d.config.enabled);
+          setYsfId(d.config.reflector_id || "51099");
+          setYsfName(d.config.reflector_name || "ID-NINJARADIO");
+          setYsfDesc(d.config.description || "NinjaRadio YSF");
+          setYsfExtEnabled(!!d.config.ext_enabled);
+          setYsfExtHost(d.config.ext_host || "");
+          setYsfExtPort(Number(d.config.ext_port || 42000));
+        }
+      })
+      .catch(() => {});
+    fetch("/api/ysf/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) {
+          setYsfClients(d.clients || []);
+          setYsfExtConnected(!!d.ext_connected);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSaveYsf = async () => {
+    setYsfSaving(true);
+    setYsfMsg("");
+    try {
+      const res = await fetch("/api/ysf/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          enabled: ysfEnabled,
+          reflector_id: ysfId.trim() || "51099",
+          reflector_name: ysfName.trim().toUpperCase() || "ID-NINJARADIO",
+          description: ysfDesc.trim() || "NinjaRadio YSF",
+          ext_enabled: ysfExtEnabled,
+          ext_host: ysfExtHost.trim(),
+          ext_port: Number(ysfExtPort) || 42000,
+        }),
+      });
+      const data = await res.json();
+      setYsfMsg(res.ok ? `✅ ${data.message || "Tersimpan!"}` : `❌ ${data.detail || "Gagal"}`);
+    } catch (e: any) {
+      setYsfMsg(`❌ ${e?.message || e}`);
+    } finally {
+      setYsfSaving(false);
+    }
+  };
+
   useEffect(() => {
     fetch("/api/m17/config")
       .then((r) => (r.ok ? r.json() : null))
@@ -2462,6 +2527,70 @@ export default function SettingsPage() {
                     {m17Saving ? "Menyimpan..." : "Simpan Pengaturan M17"}
                   </button>
                   {m17Msg && <span className="text-xs font-semibold text-emerald-300">{m17Msg}</span>}
+                </div>
+              </div>
+
+              {/* YSF Digital Voice Reflector & Gateway (UDP 42000) */}
+              <div className="mt-6 pt-5 border-t border-cyan-900/40 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-heading font-black text-sm text-amber-300 flex items-center gap-2">
+                      📡 YSF Digital Voice Reflector & Gateway (UDP 42000 • Yaesu System Fusion)
+                    </h4>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Terima HT Yaesu / Pi-Star / WPSD / DroidStar di port UDP 42000 & hubungkan ke YSF Reflector eksternal.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-900 border border-amber-800/50 text-amber-300">
+                      Klien YSF: {ysfClients.length} {ysfExtEnabled ? (ysfExtConnected ? "• Ext: ONLINE" : "• Ext: CONNECTING") : ""}
+                    </span>
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 rounded-xl bg-slate-900 border border-amber-800/50 text-xs font-bold text-amber-200">
+                      <input type="checkbox" checked={ysfEnabled} onChange={(e) => setYsfEnabled(e.target.checked)} className="accent-amber-400 w-4 h-4" />
+                      {ysfEnabled ? "AKTIF" : "NONAKTIF"}
+                    </label>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">YSF Reflector ID (5 digit)</label>
+                    <input type="text" maxLength={5} value={ysfId} onChange={(e) => setYsfId(e.target.value)} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-amber-800/60 text-amber-200" />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">Nama Reflector</label>
+                    <input type="text" maxLength={16} value={ysfName} onChange={(e) => setYsfName(e.target.value)} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-amber-800/60 text-amber-200" />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">Deskripsi</label>
+                    <input type="text" maxLength={14} value={ysfDesc} onChange={(e) => setYsfDesc(e.target.value)} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-amber-800/60 text-amber-200" />
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3">
+                  <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-300">
+                    <input type="checkbox" checked={ysfExtEnabled} onChange={(e) => setYsfExtEnabled(e.target.checked)} className="accent-amber-400 w-4 h-4" />
+                    Hubungkan juga ke YSF Reflector Eksternal (Client Link)
+                  </label>
+                  {ysfExtEnabled && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <label className="block text-slate-400 mb-1">Host / IP YSF Reflector Luar</label>
+                        <input type="text" placeholder="contoh: ysf.indonesia.id" value={ysfExtHost} onChange={(e) => setYsfExtHost(e.target.value)} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-slate-700 text-white" />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Port UDP</label>
+                        <input type="number" value={ysfExtPort} onChange={(e) => setYsfExtPort(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-slate-700 text-white" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="button" disabled={ysfSaving} onClick={handleSaveYsf} className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-bold shadow">
+                    {ysfSaving ? "Menyimpan..." : "Simpan Pengaturan YSF"}
+                  </button>
+                  {ysfMsg && <span className="text-xs font-semibold text-amber-300">{ysfMsg}</span>}
                 </div>
               </div>
             </div>

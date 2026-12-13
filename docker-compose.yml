@@ -145,6 +145,24 @@ services:
         aliases:
           - m17-bridge
 
+  # 3a2. YSF Digital Voice Native Reflector & Gateway Engine (UDP 42000)
+  ysf-bridge:
+    build:
+      context: ./bridge-ysf-core
+      dockerfile: Dockerfile
+    container_name: ninjaradio_ysf_bridge
+    restart: unless-stopped
+    ports:
+      - "42000:42000/udp"
+    environment:
+      - YSF_CONFIG_PATH=/app/data/ysf_config.json
+    volumes:
+      - ninjaradio_data:/app/data
+    networks:
+      ninjaradio_net:
+        aliases:
+          - ysf-bridge
+
   # 3b. Built-in SvxReflector Multi-TG Analog Conference Server
   svxreflector:
     build:
