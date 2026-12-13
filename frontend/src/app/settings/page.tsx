@@ -187,6 +187,77 @@ export default function SettingsPage() {
   const [tbTesting, setTbTesting] = useState(false);
   const [tbMsg, setTbMsg] = useState("");
 
+  // M17 Digital Voice (UDP 17000 — Codec2 3200)
+  const [m17Enabled, setM17Enabled] = useState(true);
+  const [m17Callsign, setM17Callsign] = useState("M17-NJA");
+  const [m17Module, setM17Module] = useState("A");
+  const [m17Tg, setM17Tg] = useState(1025);
+  const [m17Slot, setM17Slot] = useState(2);
+  const [m17ExtEnabled, setM17ExtEnabled] = useState(false);
+  const [m17ExtHost, setM17ExtHost] = useState("");
+  const [m17ExtPort, setM17ExtPort] = useState(17000);
+  const [m17ExtModule, setM17ExtModule] = useState("A");
+  const [m17Clients, setM17Clients] = useState<any[]>([]);
+  const [m17ExtConnected, setM17ExtConnected] = useState(false);
+  const [m17Saving, setM17Saving] = useState(false);
+  const [m17Msg, setM17Msg] = useState("");
+
+  useEffect(() => {
+    fetch("/api/m17/config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.config) {
+          setM17Enabled(!!d.config.enabled);
+          setM17Callsign(d.config.reflector_callsign || "M17-NJA");
+          setM17Module(d.config.module || "A");
+          setM17Tg(Number(d.config.target_tg || 1025));
+          setM17Slot(Number(d.config.slot || 2));
+          setM17ExtEnabled(!!d.config.ext_enabled);
+          setM17ExtHost(d.config.ext_host || "");
+          setM17ExtPort(Number(d.config.ext_port || 17000));
+          setM17ExtModule(d.config.ext_module || "A");
+        }
+      })
+      .catch(() => {});
+    fetch("/api/m17/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) {
+          setM17Clients(d.clients || []);
+          setM17ExtConnected(!!d.ext_connected);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSaveM17 = async () => {
+    setM17Saving(true);
+    setM17Msg("");
+    try {
+      const res = await fetch("/api/m17/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          enabled: m17Enabled,
+          reflector_callsign: m17Callsign.trim().toUpperCase() || "M17-NJA",
+          module: m17Module.trim().toUpperCase() || "A",
+          target_tg: Number(m17Tg) || 1025,
+          slot: m17Slot,
+          ext_enabled: m17ExtEnabled,
+          ext_host: m17ExtHost.trim(),
+          ext_port: Number(m17ExtPort) || 17000,
+          ext_module: m17ExtModule.trim().toUpperCase() || "A",
+        }),
+      });
+      const data = await res.json();
+      setM17Msg(res.ok ? "✅ Pengaturan M17 tersimpan (auto-reload 3 detik)!" : `❌ ${data.detail || "Gagal"}`);
+    } catch (e: any) {
+      setM17Msg(`❌ ${e?.message || e}`);
+    } finally {
+      setM17Saving(false);
+    }
+  };
+
   useEffect(() => {
     fetch("/api/telegram-blackbox/config")
       .then((r) => (r.ok ? r.json() : null))
@@ -2243,6 +2314,81 @@ export default function SettingsPage() {
                         : "bg-[#080d17] border border-slate-800 text-slate-400 cursor-default"
                     }`}
                   />
+                </div>
+              </div>
+
+              {/* M17 Digital Voice Native Engine (UDP 17000 — Codec2 3200) */}
+              <div className="mt-6 pt-5 border-t border-cyan-900/40 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-heading font-black text-sm text-emerald-300 flex items-center gap-2">
+                      📻 M17 Digital Voice Gateway & Reflector (UDP 17000 • Codec2 3200)
+                    </h4>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Terima hotspot MMDVM / DroidStar / DudeStar di port UDP 17000 & bridge 2 arah ke Talkgroup DMR/TS3/SvxLink/Mumble.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-900 border border-emerald-800/50 text-emerald-300">
+                      Klien M17: {m17Clients.length} {m17ExtEnabled ? (m17ExtConnected ? "• Ext: ONLINE" : "• Ext: CONNECTING") : ""}
+                    </span>
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 rounded-xl bg-slate-900 border border-emerald-800/50 text-xs font-bold text-emerald-200">
+                      <input type="checkbox" checked={m17Enabled} onChange={(e) => setM17Enabled(e.target.checked)} className="accent-emerald-400 w-4 h-4" />
+                      {m17Enabled ? "AKTIF" : "NONAKTIF"}
+                    </label>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">Reflector Callsign</label>
+                    <input type="text" value={m17Callsign} onChange={(e) => setM17Callsign(e.target.value)} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-emerald-800/60 text-emerald-200" />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">Module (A-Z)</label>
+                    <input type="text" maxLength={1} value={m17Module} onChange={(e) => setM17Module(e.target.value.toUpperCase())} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-emerald-800/60 text-emerald-200" />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">Target Talkgroup (TG)</label>
+                    <input type="number" value={m17Tg} onChange={(e) => setM17Tg(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-emerald-800/60 text-emerald-200" />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">TimeSlot</label>
+                    <select value={m17Slot} onChange={(e) => setM17Slot(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-emerald-800/60 text-emerald-200">
+                      <option value={1}>Slot 1</option>
+                      <option value={2}>Slot 2</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3">
+                  <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-300">
+                    <input type="checkbox" checked={m17ExtEnabled} onChange={(e) => setM17ExtEnabled(e.target.checked)} className="accent-emerald-400 w-4 h-4" />
+                    Hubungkan juga ke M17 Reflector Eksternal (Client Link)
+                  </label>
+                  {m17ExtEnabled && (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                      <div>
+                        <label className="block text-slate-400 mb-1">Host / IP Reflector Luar</label>
+                        <input type="text" placeholder="contoh: m17.indonesia.id" value={m17ExtHost} onChange={(e) => setM17ExtHost(e.target.value)} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-slate-700 text-white" />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Port UDP</label>
+                        <input type="number" value={m17ExtPort} onChange={(e) => setM17ExtPort(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-slate-700 text-white" />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Module Tujuan</label>
+                        <input type="text" maxLength={1} value={m17ExtModule} onChange={(e) => setM17ExtModule(e.target.value.toUpperCase())} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-slate-700 text-white" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="button" disabled={m17Saving} onClick={handleSaveM17} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold shadow">
+                    {m17Saving ? "Menyimpan..." : "Simpan Pengaturan M17"}
+                  </button>
+                  {m17Msg && <span className="text-xs font-semibold text-emerald-300">{m17Msg}</span>}
                 </div>
               </div>
             </div>

@@ -122,6 +122,29 @@ services:
           - mumble-bridge
           - bridge-mumble
 
+  # 3a. M17 Digital Voice Native Engine (UDP 17000, Codec2 3200)
+  m17-bridge:
+    build:
+      context: ./bridge-m17-core
+      dockerfile: Dockerfile
+    container_name: ninjaradio_m17_bridge
+    restart: unless-stopped
+    ports:
+      - "17000:17000/udp"
+    environment:
+      - DMR_USRP_HOST=core
+      - AUDIO_HUB_WS_URL=ws://audio-hub:8090/ws/audio?tg=0
+      - M17_CONFIG_PATH=/app/data/m17_config.json
+    depends_on:
+      - core
+      - audio-hub
+    volumes:
+      - ninjaradio_data:/app/data
+    networks:
+      ninjaradio_net:
+        aliases:
+          - m17-bridge
+
   # 3b. Built-in SvxReflector Multi-TG Analog Conference Server
   svxreflector:
     build:
