@@ -102,13 +102,40 @@ export default function AccountPage() {
   const fetchAvailablePeers = async () => {
     setLoadingPeers(true);
     try {
+      const merged: any[] = [];
       const res = await fetch("/api/peers");
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
-          setAvailablePeers(data);
+          merged.push(...data);
         }
       }
+      // Also include external TS3 servers so users can delegate callsigns to TS3 peers in 1 click
+      try {
+        const tsRes = await fetch("/api/teamspeak/status");
+        if (tsRes.ok) {
+          const tsData = await tsRes.json();
+          const seenTs = new Set<string>();
+          for (const b of tsData?.bots || []) {
+            const rawSrv = String(b.server || "").trim();
+            const hostOnly = rawSrv.split(":")[0].toLowerCase();
+            if (!hostOnly || hostOnly === "127.0.0.1" || hostOnly === "localhost" || hostOnly === "teamspeak") continue;
+            if (seenTs.has(hostOnly)) continue;
+            seenTs.add(hostOnly);
+            merged.push({
+              name: hostOnly,
+              host: rawSrv,
+              port: "",
+              callsign: b.name || "TS3-BOT",
+              dmr_id: `TG ${b.tg || "-"}`,
+              connected: !!b.connected,
+              enabled: true,
+              options: `TS3 Server • TG ${b.tg || "-"} (Slot ${b.slot || 2})`,
+            });
+          }
+        }
+      } catch {}
+      setAvailablePeers(merged);
     } catch {}
     finally {
       setLoadingPeers(false);
