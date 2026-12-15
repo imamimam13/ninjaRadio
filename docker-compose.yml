@@ -163,6 +163,27 @@ services:
         aliases:
           - ysf-bridge
 
+  # 3a3. Multi-DV Native Reflector Suite (P25 :41000 | NXDN :41400 | D-STAR DCS :30051 | REF :20001)
+  multidv-bridge:
+    build:
+      context: ./bridge-multidv-core
+      dockerfile: Dockerfile
+    container_name: ninjaradio_multidv_bridge
+    restart: unless-stopped
+    ports:
+      - "41000:41000/udp"
+      - "41400:41400/udp"
+      - "30051:30051/udp"
+      - "20001:20001/udp"
+    environment:
+      - MULTIDV_CONFIG_PATH=/app/data/multidv_config.json
+    volumes:
+      - ninjaradio_data:/app/data
+    networks:
+      ninjaradio_net:
+        aliases:
+          - multidv-bridge
+
   # 3b. Built-in SvxReflector Multi-TG Analog Conference Server
   svxreflector:
     build:
