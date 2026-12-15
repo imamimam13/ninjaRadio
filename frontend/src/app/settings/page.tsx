@@ -224,6 +224,57 @@ export default function SettingsPage() {
   const [ysfSaving, setYsfSaving] = useState(false);
   const [ysfMsg, setYsfMsg] = useState("");
 
+  // Fixed 6-Digit Gateway DMR ID (Non-DMR + Dynamic DMR Talker Alias)
+  const [gwIdEnabled, setGwIdEnabled] = useState(true);
+  const [gwIdRows, setGwIdRows] = useState<Array<{ tg: string; dmr_id: string }>>([
+    { tg: "1025", dmr_id: "501025" },
+    { tg: "510", dmr_id: "500510" },
+    { tg: "51024", dmr_id: "551024" },
+    { tg: "510991", dmr_id: "510991" },
+  ]);
+  const [gwIdSaving, setGwIdSaving] = useState(false);
+  const [gwIdMsg, setGwIdMsg] = useState("");
+
+  useEffect(() => {
+    fetch("/api/gateway-ids/config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.config) {
+          setGwIdEnabled(!!d.config.enabled);
+          const entries = Object.entries(d.config.tg_map || {}).map(([tg, dmr_id]) => ({
+            tg: String(tg),
+            dmr_id: String(dmr_id),
+          }));
+          if (entries.length > 0) setGwIdRows(entries);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSaveGwIds = async () => {
+    setGwIdSaving(true);
+    setGwIdMsg("");
+    try {
+      const tg_map: Record<string, number> = {};
+      for (const r of gwIdRows) {
+        const t = r.tg.trim();
+        const v = Number(r.dmr_id.trim());
+        if (t && v >= 100000) tg_map[t] = v;
+      }
+      const res = await fetch("/api/gateway-ids/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: gwIdEnabled, tg_map }),
+      });
+      const data = await res.json();
+      setGwIdMsg(res.ok ? `✅ ${data.message || "Tersimpan!"}` : `❌ ${data.detail || "Gagal"}`);
+    } catch (e: any) {
+      setGwIdMsg(`❌ ${e?.message || e}`);
+    } finally {
+      setGwIdSaving(false);
+    }
+  };
+
   useEffect(() => {
     fetch("/api/ysf/config")
       .then((r) => (r.ok ? r.json() : null))
@@ -2674,6 +2725,83 @@ export default function SettingsPage() {
                     {ysfSaving ? "Menyimpan..." : "Simpan Pengaturan YSF"}
                   </button>
                   {ysfMsg && <span className="text-xs font-semibold text-amber-300">{ysfMsg}</span>}
+                </div>
+              </div>
+
+              {/* Fixed 6-Digit Gateway DMR ID + Dynamic Talker Alias (Non-DMR) */}
+              <div className="mt-6 pt-5 border-t border-cyan-900/40 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-heading font-black text-sm text-cyan-300 flex items-center gap-2">
+                      🆔 Fixed 6-Digit Gateway DMR ID + Dynamic Talker Alias (Non-DMR)
+                    </h4>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      User Non-DMR (TS3/Mumble/SvxLink/M17/Zello) memakai DMR ID 6 digit tetap per TG, sementara callsign aslinya tampil di HT DMR via Talker Alias.
+                    </p>
+                  </div>
+                  <label className="inline-flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 rounded-xl bg-slate-900 border border-cyan-800/50 text-xs font-bold text-cyan-200">
+                    <input type="checkbox" checked={gwIdEnabled} onChange={(e) => setGwIdEnabled(e.target.checked)} className="accent-cyan-400 w-4 h-4" />
+                    {gwIdEnabled ? "AKTIF" : "NONAKTIF"}
+                  </label>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-300">Custom 6-Digit DMR ID per TG (TG lain otomatis 6 digit dari nomor TG):</span>
+                    <button
+                      type="button"
+                      onClick={() => setGwIdRows([...gwIdRows, { tg: "", dmr_id: "500000" }])}
+                      className="px-3 py-1 rounded-lg bg-cyan-900/40 hover:bg-cyan-800/60 border border-cyan-600/50 text-cyan-200 text-xs font-bold"
+                    >
+                      + Tambah TG
+                    </button>
+                  </div>
+                  {gwIdRows.map((r, idx) => (
+                    <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-slate-950/60 border border-slate-800 rounded-xl p-2 text-xs">
+                      <div className="col-span-5">
+                        <input
+                          type="text"
+                          value={r.tg}
+                          onChange={(e) => {
+                            const copy = [...gwIdRows];
+                            copy[idx] = { ...copy[idx], tg: e.target.value };
+                            setGwIdRows(copy);
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg font-mono bg-[#05080f] border border-slate-700 text-white"
+                          placeholder="Nomor TG (misal 1025)"
+                        />
+                      </div>
+                      <div className="col-span-6">
+                        <input
+                          type="text"
+                          value={r.dmr_id}
+                          onChange={(e) => {
+                            const copy = [...gwIdRows];
+                            copy[idx] = { ...copy[idx], dmr_id: e.target.value };
+                            setGwIdRows(copy);
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg font-mono bg-[#05080f] border border-cyan-800/60 text-cyan-300"
+                          placeholder="DMR ID 6 Digit (misal 501025)"
+                        />
+                      </div>
+                      <div className="col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setGwIdRows(gwIdRows.filter((_, i) => i !== idx))}
+                          className="px-2 py-1 rounded-lg bg-rose-900/40 hover:bg-rose-800/60 text-rose-300 font-bold"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="button" disabled={gwIdSaving} onClick={handleSaveGwIds} className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-xs font-bold shadow">
+                    {gwIdSaving ? "Menyimpan..." : "Simpan Fixed Gateway DMR ID"}
+                  </button>
+                  {gwIdMsg && <span className="text-xs font-semibold text-cyan-300">{gwIdMsg}</span>}
                 </div>
               </div>
             </div>
