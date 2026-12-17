@@ -439,6 +439,171 @@ export default function DashboardPage() {
   const [selectedTgFilter, setSelectedTgFilter] = useState<number | null>(null);
   const selectedTgFilterRef = useRef<number | null>(null);
 
+  // Dynamic DV Room / TG / Module Manager (per DV tab, zero hardcoding)
+  const [dvPanelOpen, setDvPanelOpen] = useState<boolean>(false);
+  const [dvLoading, setDvLoading] = useState<boolean>(false);
+  const [dvSaving, setDvSaving] = useState<boolean>(false);
+  const [dvStatusMsg, setDvStatusMsg] = useState<string>("");
+  const [ysfCfg, setYsfCfg] = useState<any>(null);
+  const [m17Cfg, setM17Cfg] = useState<any>(null);
+  const [multiDvCfg, setMultiDvCfg] = useState<any>(null);
+  const [dvNewKey, setDvNewKey] = useState<string>("");
+  const [dvNewTargetTg, setDvNewTargetTg] = useState<string>("0");
+  const [dvNewDesc, setDvNewDesc] = useState<string>("");
+
+  const isManagedDvMode = ["YSF", "M17", "P25", "NXDN", "D-STAR"].includes(filterMode);
+
+  const loadDvConfig = async (mode: string) => {
+    setDvLoading(true);
+    setDvStatusMsg("");
+    try {
+      const url =
+        mode === "YSF"
+          ? "/api/ysf/config"
+          : mode === "M17"
+          ? "/api/m17/config"
+          : "/api/multidv/config";
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        const cfg = data?.config || data;
+        if (mode === "YSF") setYsfCfg(cfg);
+        else if (mode === "M17") setM17Cfg(cfg);
+        else setMultiDvCfg(cfg);
+      }
+    } catch {
+      setDvStatusMsg("❌ Gagal memuat konfigurasi DV");
+    } finally {
+      setDvLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    setDvStatusMsg("");
+    setDvNewKey("");
+    setDvNewTargetTg("0");
+    setDvNewDesc("");
+    if (["YSF", "M17", "P25", "NXDN", "D-STAR"].includes(filterMode)) {
+      loadDvConfig(filterMode);
+    } else {
+      setDvPanelOpen(false);
+    }
+  }, [filterMode]);
+
+  const saveDvConfig = async (mode: string, nextCfg: any) => {
+    setDvSaving(true);
+    setDvStatusMsg("");
+    try {
+      const url =
+        mode === "YSF"
+          ? "/api/ysf/config"
+          : mode === "M17"
+          ? "/api/m17/config"
+          : "/api/multidv/config";
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(nextCfg),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (mode === "YSF") setYsfCfg(nextCfg);
+        else if (mode === "M17") setM17Cfg(nextCfg);
+        else setMultiDvCfg(nextCfg);
+        setDvStatusMsg(`✅ ${data.message || "Tersimpan!"}`);
+      } else {
+        setDvStatusMsg(`❌ ${data.detail || "Gagal menyimpan"}`);
+      }
+    } catch (e: any) {
+      setDvStatusMsg(`❌ ${e?.message || "Error"}`);
+    } finally {
+      setDvSaving(false);
+    }
+  };
+
+  const handleAddDvEntry = async () => {
+    const keyTrim = dvNewKey.trim().toUpperCase();
+    if (!keyTrim) {
+      setDvStatusMsg("❌ Isi nomor TG / DG-ID / Modul terlebih dahulu");
+      return;
+    }
+    const targetTgNum = Math.max(0, Number(dvNewTargetTg) || 0);
+    const descVal = dvNewDesc.trim() || (targetTgNum === 0 ? `${filterMode} Original` : `TG ${targetTgNum}`);
+
+    if (filterMode === "YSF" && ysfCfg) {
+      const dgid = Number(keyTrim);
+      if (isNaN(dgid) || dgid < 0 || dgid > 99) {
+        setDvStatusMsg("❌ DG-ID harus angka 0–99");
+        return;
+      }
+      const rooms = Array.isArray(ysfCfg.dgid_rooms) ? [...ysfCfg.dgid_rooms] : [];
+      const filtered = rooms.filter((r: any) => Number(r.dgid) !== dgid);
+      filtered.push({ dgid, target_tg: targetTgNum, description: descVal });
+      await saveDvConfig("YSF", { ...ysfCfg, dgid_rooms: filtered });
+    } else if (filterMode === "M17" && m17Cfg) {
+      const mod = keyTrim.slice(0, 1);
+      if (!/^[A-Z]$/.test(mod)) {
+        setDvStatusMsg("❌ Modul M17 harus huruf A–Z");
+        return;
+      }
+      const mods = Array.isArray(m17Cfg.modules) ? [...m17Cfg.modules] : [];
+      const filtered = mods.filter((m: any) => (m.module || "").toUpperCase() !== mod);
+      filtered.push({ module: mod, target_tg: targetTgNum, slot: 2, description: descVal });
+      await saveDvConfig("M17", { ...m17Cfg, modules: filtered });
+    } else if (filterMode === "P25" && multiDvCfg) {
+      const p25Tg = Number(keyTrim);
+      if (isNaN(p25Tg) || p25Tg <= 0) {
+        setDvStatusMsg("❌ P25 TG harus angka positif");
+        return;
+      }
+      const rooms = Array.isArray(multiDvCfg.p25_tg_rooms) ? [...multiDvCfg.p25_tg_rooms] : [];
+      const filtered = rooms.filter((r: any) => Number(r.p25_tg) !== p25Tg);
+      filtered.push({ p25_tg: p25Tg, target_tg: targetTgNum, description: descVal });
+      await saveDvConfig("P25", { ...multiDvCfg, p25_tg_rooms: filtered });
+    } else if (filterMode === "NXDN" && multiDvCfg) {
+      const nxdnTg = Number(keyTrim);
+      if (isNaN(nxdnTg) || nxdnTg <= 0 || nxdnTg > 65535) {
+        setDvStatusMsg("❌ NXDN TG harus angka 1–65535");
+        return;
+      }
+      const rooms = Array.isArray(multiDvCfg.nxdn_tg_rooms) ? [...multiDvCfg.nxdn_tg_rooms] : [];
+      const filtered = rooms.filter((r: any) => Number(r.nxdn_tg) !== nxdnTg);
+      filtered.push({ nxdn_tg: nxdnTg, target_tg: targetTgNum, description: descVal });
+      await saveDvConfig("NXDN", { ...multiDvCfg, nxdn_tg_rooms: filtered });
+    } else if (filterMode === "D-STAR" && multiDvCfg) {
+      const mod = keyTrim.slice(0, 1);
+      if (!/^[A-Z]$/.test(mod)) {
+        setDvStatusMsg("❌ Modul D-STAR harus huruf A–Z");
+        return;
+      }
+      const mods = { ...(multiDvCfg.dstar_modules || {}), [mod]: targetTgNum };
+      await saveDvConfig("D-STAR", { ...multiDvCfg, dstar_modules: mods });
+    }
+    setDvNewKey("");
+    setDvNewTargetTg("0");
+    setDvNewDesc("");
+  };
+
+  const handleDeleteDvEntry = async (keyToRemove: string | number) => {
+    if (filterMode === "YSF" && ysfCfg) {
+      const rooms = (ysfCfg.dgid_rooms || []).filter((r: any) => Number(r.dgid) !== Number(keyToRemove));
+      await saveDvConfig("YSF", { ...ysfCfg, dgid_rooms: rooms });
+    } else if (filterMode === "M17" && m17Cfg) {
+      const mods = (m17Cfg.modules || []).filter((m: any) => (m.module || "").toUpperCase() !== String(keyToRemove).toUpperCase());
+      await saveDvConfig("M17", { ...m17Cfg, modules: mods });
+    } else if (filterMode === "P25" && multiDvCfg) {
+      const rooms = (multiDvCfg.p25_tg_rooms || []).filter((r: any) => Number(r.p25_tg) !== Number(keyToRemove));
+      await saveDvConfig("P25", { ...multiDvCfg, p25_tg_rooms: rooms });
+    } else if (filterMode === "NXDN" && multiDvCfg) {
+      const rooms = (multiDvCfg.nxdn_tg_rooms || []).filter((r: any) => Number(r.nxdn_tg) !== Number(keyToRemove));
+      await saveDvConfig("NXDN", { ...multiDvCfg, nxdn_tg_rooms: rooms });
+    } else if (filterMode === "D-STAR" && multiDvCfg) {
+      const mods = { ...(multiDvCfg.dstar_modules || {}) };
+      delete mods[String(keyToRemove).toUpperCase()];
+      await saveDvConfig("D-STAR", { ...multiDvCfg, dstar_modules: mods });
+    }
+  };
+
   const handleSelectTgFilter = (newTg: number | null) => {
     stopAllScheduledRxSources();
     selectedTgFilterRef.current = newTg;
@@ -1097,13 +1262,200 @@ export default function DashboardPage() {
                   TG/Room Aktif: <b className="text-cyan-300">{activeTgs.length}</b>
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setFilterMode("ALL")}
-                className="text-[10px] px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white transition-colors"
-              >
-                ✕ Tampilkan Semua Mode
-              </button>
+              <div className="flex items-center gap-2">
+                {isManagedDvMode && (
+                  <button
+                    type="button"
+                    onClick={() => setDvPanelOpen((prev) => !prev)}
+                    className={`text-[10px] px-2.5 py-0.5 rounded border font-bold transition-colors ${
+                      dvPanelOpen
+                        ? "bg-cyan-500/20 border-cyan-400 text-cyan-200"
+                        : "bg-slate-900 hover:bg-cyan-950/60 border-cyan-800/80 text-cyan-300"
+                    }`}
+                  >
+                    ⚙️ {dvPanelOpen ? "Tutup" : "Kelola"} Room / Modul {filterMode}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setFilterMode("ALL")}
+                  className="text-[10px] px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white transition-colors"
+                >
+                  ✕ Tampilkan Semua Mode
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Dynamic DV Room / TG / Module Manager Drawer (Per DV Tab) */}
+          {isManagedDvMode && dvPanelOpen && (
+            <div className="px-4 py-3 bg-[#050a14] border-b border-cyan-900/50 space-y-3 text-xs font-mono">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] text-cyan-300 font-bold">
+                  🎛️ Pengaturan Room / TG / Modul {filterMode}{" "}
+                  <span className="text-slate-400 font-normal">
+                    (Isi Target DMR TG = <b className="text-emerald-400">0</b> untuk Mode Original / Native tanpa konek DMR)
+                  </span>
+                </div>
+                {dvStatusMsg && <span className="text-[11px] font-bold text-amber-300">{dvStatusMsg}</span>}
+              </div>
+
+              {dvLoading ? (
+                <div className="text-slate-400 text-[11px]">Memuat daftar {filterMode}...</div>
+              ) : (
+                <>
+                  {/* Existing Rooms / Modules */}
+                  <div className="flex flex-wrap gap-2">
+                    {filterMode === "YSF" &&
+                      (ysfCfg?.dgid_rooms || []).map((r: any) => (
+                        <div key={r.dgid} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0b1322] border border-indigo-700/60 text-[11px]">
+                          <span className="font-black text-indigo-300">DG-ID {r.dgid}</span>
+                          <span className="text-slate-400">→</span>
+                          <span className={Number(r.target_tg) === 0 ? "text-emerald-400 font-bold" : "text-cyan-300"}>
+                            {Number(r.target_tg) === 0 ? "Original (Native)" : `DMR TG ${r.target_tg}`}
+                          </span>
+                          {r.description && <span className="text-slate-500">({r.description})</span>}
+                          <button
+                            type="button"
+                            disabled={dvSaving}
+                            onClick={() => handleDeleteDvEntry(r.dgid)}
+                            className="ml-1 text-rose-400 hover:text-rose-300 font-bold"
+                            title="Hapus DG-ID ini"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+
+                    {filterMode === "M17" &&
+                      (m17Cfg?.modules || []).map((m: any) => (
+                        <div key={m.module} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0b1322] border border-fuchsia-700/60 text-[11px]">
+                          <span className="font-black text-fuchsia-300">Modul {m.module}</span>
+                          <span className="text-slate-400">→</span>
+                          <span className={Number(m.target_tg) === 0 ? "text-emerald-400 font-bold" : "text-cyan-300"}>
+                            {Number(m.target_tg) === 0 ? "Original (Native)" : `DMR TG ${m.target_tg}`}
+                          </span>
+                          {m.description && <span className="text-slate-500">({m.description})</span>}
+                          <button
+                            type="button"
+                            disabled={dvSaving}
+                            onClick={() => handleDeleteDvEntry(m.module)}
+                            className="ml-1 text-rose-400 hover:text-rose-300 font-bold"
+                            title="Hapus Modul ini"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+
+                    {filterMode === "P25" &&
+                      (multiDvCfg?.p25_tg_rooms || []).map((r: any) => (
+                        <div key={r.p25_tg} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0b1322] border border-orange-700/60 text-[11px]">
+                          <span className="font-black text-orange-300">P25 TG {r.p25_tg}</span>
+                          <span className="text-slate-400">→</span>
+                          <span className={Number(r.target_tg) === 0 ? "text-emerald-400 font-bold" : "text-cyan-300"}>
+                            {Number(r.target_tg) === 0 ? "Original (Native)" : `DMR TG ${r.target_tg}`}
+                          </span>
+                          {r.description && <span className="text-slate-500">({r.description})</span>}
+                          <button
+                            type="button"
+                            disabled={dvSaving}
+                            onClick={() => handleDeleteDvEntry(r.p25_tg)}
+                            className="ml-1 text-rose-400 hover:text-rose-300 font-bold"
+                            title="Hapus P25 TG ini"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+
+                    {filterMode === "NXDN" &&
+                      (multiDvCfg?.nxdn_tg_rooms || []).map((r: any) => (
+                        <div key={r.nxdn_tg} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0b1322] border border-teal-700/60 text-[11px]">
+                          <span className="font-black text-teal-300">NXDN TG {r.nxdn_tg}</span>
+                          <span className="text-slate-400">→</span>
+                          <span className={Number(r.target_tg) === 0 ? "text-emerald-400 font-bold" : "text-cyan-300"}>
+                            {Number(r.target_tg) === 0 ? "Original (Native)" : `DMR TG ${r.target_tg}`}
+                          </span>
+                          {r.description && <span className="text-slate-500">({r.description})</span>}
+                          <button
+                            type="button"
+                            disabled={dvSaving}
+                            onClick={() => handleDeleteDvEntry(r.nxdn_tg)}
+                            className="ml-1 text-rose-400 hover:text-rose-300 font-bold"
+                            title="Hapus NXDN TG ini"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+
+                    {filterMode === "D-STAR" &&
+                      Object.entries(multiDvCfg?.dstar_modules || {}).map(([mod, tg]) => (
+                        <div key={mod} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0b1322] border border-violet-700/60 text-[11px]">
+                          <span className="font-black text-violet-300">
+                            {multiDvCfg?.dstar_reflector || "DCS510"} {mod}
+                          </span>
+                          <span className="text-slate-400">→</span>
+                          <span className={Number(tg) === 0 ? "text-emerald-400 font-bold" : "text-cyan-300"}>
+                            {Number(tg) === 0 ? "Original (Native)" : `DMR TG ${String(tg)}`}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={dvSaving}
+                            onClick={() => handleDeleteDvEntry(mod)}
+                            className="ml-1 text-rose-400 hover:text-rose-300 font-bold"
+                            title="Hapus Modul D-STAR ini"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+
+                  {/* Add New Form */}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <input
+                      type="text"
+                      value={dvNewKey}
+                      onChange={(e) => setDvNewKey(e.target.value)}
+                      placeholder={
+                        filterMode === "YSF"
+                          ? "DG-ID (0-99)"
+                          : filterMode === "M17" || filterMode === "D-STAR"
+                          ? "Modul (A-Z)"
+                          : `${filterMode} TG`
+                      }
+                      className="w-32 px-2.5 py-1 bg-[#070c16] border border-cyan-900/70 rounded-lg text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={dvNewTargetTg}
+                      onChange={(e) => setDvNewTargetTg(e.target.value)}
+                      placeholder="Target DMR TG (0=Native)"
+                      className="w-44 px-2.5 py-1 bg-[#070c16] border border-cyan-900/70 rounded-lg text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                    />
+                    {filterMode !== "D-STAR" && (
+                      <input
+                        type="text"
+                        value={dvNewDesc}
+                        onChange={(e) => setDvNewDesc(e.target.value)}
+                        placeholder="Nama / Deskripsi"
+                        className="w-44 px-2.5 py-1 bg-[#070c16] border border-cyan-900/70 rounded-lg text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      disabled={dvSaving}
+                      onClick={handleAddDvEntry}
+                      className="px-3 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-black text-[11px] transition-colors"
+                    >
+                      {dvSaving ? "Menyimpan..." : "+ Tambah & Simpan"}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
