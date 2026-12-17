@@ -439,6 +439,26 @@ export default function DashboardPage() {
   const [selectedTgFilter, setSelectedTgFilter] = useState<number | null>(null);
   const selectedTgFilterRef = useRef<number | null>(null);
 
+  const NATIVE_DV_TG_MAP: Record<string, number> = {
+    YSF: 990001,
+    M17: 990002,
+    P25: 990003,
+    NXDN: 990004,
+    "D-STAR": 990005,
+  };
+  const NATIVE_DV_TG_LABELS: Record<number, string> = {
+    990001: "YSF Native",
+    990002: "M17 Native",
+    990003: "P25 Native",
+    990004: "NXDN Native",
+    990005: "D-STAR Native",
+  };
+  const isNativeDvTg = (tg: number | string | undefined) => {
+    const n = Number(tg);
+    return n === 0 || n in NATIVE_DV_TG_LABELS;
+  };
+  const formatTgBadge = (tg: number) => NATIVE_DV_TG_LABELS[tg] || `TG ${tg}`;
+
   // Dynamic DV Room / TG / Module Manager (per DV tab, zero hardcoding)
   const [dvPanelOpen, setDvPanelOpen] = useState<boolean>(false);
   const [dvLoading, setDvLoading] = useState<boolean>(false);
@@ -447,8 +467,9 @@ export default function DashboardPage() {
   const [ysfCfg, setYsfCfg] = useState<any>(null);
   const [m17Cfg, setM17Cfg] = useState<any>(null);
   const [multiDvCfg, setMultiDvCfg] = useState<any>(null);
+  const [dvEntryType, setDvEntryType] = useState<"native" | "bridge">("native");
   const [dvNewKey, setDvNewKey] = useState<string>("");
-  const [dvNewTargetTg, setDvNewTargetTg] = useState<string>("0");
+  const [dvNewTargetTg, setDvNewTargetTg] = useState<string>("1025");
   const [dvNewDesc, setDvNewDesc] = useState<string>("");
 
   const isManagedDvMode = ["YSF", "M17", "P25", "NXDN", "D-STAR"].includes(filterMode);
@@ -480,8 +501,9 @@ export default function DashboardPage() {
 
   useEffect(() => {
     setDvStatusMsg("");
+    setDvEntryType("native");
     setDvNewKey("");
-    setDvNewTargetTg("0");
+    setDvNewTargetTg("1025");
     setDvNewDesc("");
     if (["YSF", "M17", "P25", "NXDN", "D-STAR"].includes(filterMode)) {
       loadDvConfig(filterMode);
@@ -527,8 +549,15 @@ export default function DashboardPage() {
       setDvStatusMsg("❌ Isi nomor TG / DG-ID / Modul terlebih dahulu");
       return;
     }
-    const targetTgNum = Math.max(0, Number(dvNewTargetTg) || 0);
-    const descVal = dvNewDesc.trim() || (targetTgNum === 0 ? `${filterMode} Original` : `TG ${targetTgNum}`);
+    const targetTgNum =
+      dvEntryType === "native"
+        ? NATIVE_DV_TG_MAP[filterMode] || 990001
+        : Number(dvNewTargetTg) || 0;
+    if (dvEntryType === "bridge" && targetTgNum <= 0) {
+      setDvStatusMsg("❌ Isi Target DMR TG (angka > 0) untuk mode Bridge ke DMR");
+      return;
+    }
+    const descVal = dvNewDesc.trim() || (dvEntryType === "native" ? `${filterMode} Original` : `TG ${targetTgNum}`);
 
     if (filterMode === "YSF" && ysfCfg) {
       const dgid = Number(keyTrim);
@@ -580,7 +609,7 @@ export default function DashboardPage() {
       await saveDvConfig("D-STAR", { ...multiDvCfg, dstar_modules: mods });
     }
     setDvNewKey("");
-    setDvNewTargetTg("0");
+    setDvNewTargetTg("1025");
     setDvNewDesc("");
   };
 
@@ -1294,7 +1323,7 @@ export default function DashboardPage() {
                 <div className="text-[11px] text-cyan-300 font-bold">
                   🎛️ Pengaturan Room / TG / Modul {filterMode}{" "}
                   <span className="text-slate-400 font-normal">
-                    (Isi Target DMR TG = <b className="text-emerald-400">0</b> untuk Mode Original / Native tanpa konek DMR)
+                    (Pilih <b className="text-emerald-400">Original (Native)</b> agar terisolasi otomatis tanpa DMR, atau <b className="text-cyan-300">Bridge ke DMR</b>)
                   </span>
                 </div>
                 {dvStatusMsg && <span className="text-[11px] font-bold text-amber-300">{dvStatusMsg}</span>}
@@ -1311,8 +1340,8 @@ export default function DashboardPage() {
                         <div key={r.dgid} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0b1322] border border-indigo-700/60 text-[11px]">
                           <span className="font-black text-indigo-300">DG-ID {r.dgid}</span>
                           <span className="text-slate-400">→</span>
-                          <span className={Number(r.target_tg) === 0 ? "text-emerald-400 font-bold" : "text-cyan-300"}>
-                            {Number(r.target_tg) === 0 ? "Original (Native)" : `DMR TG ${r.target_tg}`}
+                          <span className={isNativeDvTg(r.target_tg) ? "text-emerald-400 font-bold" : "text-cyan-300"}>
+                            {isNativeDvTg(r.target_tg) ? "Original (Native)" : `DMR TG ${r.target_tg}`}
                           </span>
                           {r.description && <span className="text-slate-500">({r.description})</span>}
                           <button
@@ -1332,8 +1361,8 @@ export default function DashboardPage() {
                         <div key={m.module} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0b1322] border border-fuchsia-700/60 text-[11px]">
                           <span className="font-black text-fuchsia-300">Modul {m.module}</span>
                           <span className="text-slate-400">→</span>
-                          <span className={Number(m.target_tg) === 0 ? "text-emerald-400 font-bold" : "text-cyan-300"}>
-                            {Number(m.target_tg) === 0 ? "Original (Native)" : `DMR TG ${m.target_tg}`}
+                          <span className={isNativeDvTg(m.target_tg) ? "text-emerald-400 font-bold" : "text-cyan-300"}>
+                            {isNativeDvTg(m.target_tg) ? "Original (Native)" : `DMR TG ${m.target_tg}`}
                           </span>
                           {m.description && <span className="text-slate-500">({m.description})</span>}
                           <button
@@ -1353,8 +1382,8 @@ export default function DashboardPage() {
                         <div key={r.p25_tg} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0b1322] border border-orange-700/60 text-[11px]">
                           <span className="font-black text-orange-300">P25 TG {r.p25_tg}</span>
                           <span className="text-slate-400">→</span>
-                          <span className={Number(r.target_tg) === 0 ? "text-emerald-400 font-bold" : "text-cyan-300"}>
-                            {Number(r.target_tg) === 0 ? "Original (Native)" : `DMR TG ${r.target_tg}`}
+                          <span className={isNativeDvTg(r.target_tg) ? "text-emerald-400 font-bold" : "text-cyan-300"}>
+                            {isNativeDvTg(r.target_tg) ? "Original (Native)" : `DMR TG ${r.target_tg}`}
                           </span>
                           {r.description && <span className="text-slate-500">({r.description})</span>}
                           <button
@@ -1374,8 +1403,8 @@ export default function DashboardPage() {
                         <div key={r.nxdn_tg} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0b1322] border border-teal-700/60 text-[11px]">
                           <span className="font-black text-teal-300">NXDN TG {r.nxdn_tg}</span>
                           <span className="text-slate-400">→</span>
-                          <span className={Number(r.target_tg) === 0 ? "text-emerald-400 font-bold" : "text-cyan-300"}>
-                            {Number(r.target_tg) === 0 ? "Original (Native)" : `DMR TG ${r.target_tg}`}
+                          <span className={isNativeDvTg(r.target_tg) ? "text-emerald-400 font-bold" : "text-cyan-300"}>
+                            {isNativeDvTg(r.target_tg) ? "Original (Native)" : `DMR TG ${r.target_tg}`}
                           </span>
                           {r.description && <span className="text-slate-500">({r.description})</span>}
                           <button
@@ -1397,8 +1426,8 @@ export default function DashboardPage() {
                             {multiDvCfg?.dstar_reflector || "DCS510"} {mod}
                           </span>
                           <span className="text-slate-400">→</span>
-                          <span className={Number(tg) === 0 ? "text-emerald-400 font-bold" : "text-cyan-300"}>
-                            {Number(tg) === 0 ? "Original (Native)" : `DMR TG ${String(tg)}`}
+                          <span className={isNativeDvTg(tg as any) ? "text-emerald-400 font-bold" : "text-cyan-300"}>
+                            {isNativeDvTg(tg as any) ? "Original (Native)" : `DMR TG ${String(tg)}`}
                           </span>
                           <button
                             type="button"
@@ -1415,6 +1444,30 @@ export default function DashboardPage() {
 
                   {/* Add New Form */}
                   <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <div className="inline-flex rounded-lg bg-[#070c16] p-0.5 border border-cyan-900/70">
+                      <button
+                        type="button"
+                        onClick={() => setDvEntryType("native")}
+                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-colors ${
+                          dvEntryType === "native"
+                            ? "bg-emerald-500 text-slate-950"
+                            : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        Original (Native)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDvEntryType("bridge")}
+                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-colors ${
+                          dvEntryType === "bridge"
+                            ? "bg-cyan-400 text-slate-950"
+                            : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        Bridge ke DMR
+                      </button>
+                    </div>
                     <input
                       type="text"
                       value={dvNewKey}
@@ -1428,14 +1481,16 @@ export default function DashboardPage() {
                       }
                       className="w-32 px-2.5 py-1 bg-[#070c16] border border-cyan-900/70 rounded-lg text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
                     />
-                    <input
-                      type="number"
-                      min={0}
-                      value={dvNewTargetTg}
-                      onChange={(e) => setDvNewTargetTg(e.target.value)}
-                      placeholder="Target DMR TG (0=Native)"
-                      className="w-44 px-2.5 py-1 bg-[#070c16] border border-cyan-900/70 rounded-lg text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
-                    />
+                    {dvEntryType === "bridge" && (
+                      <input
+                        type="number"
+                        min={1}
+                        value={dvNewTargetTg}
+                        onChange={(e) => setDvNewTargetTg(e.target.value)}
+                        placeholder="Target DMR TG"
+                        className="w-36 px-2.5 py-1 bg-[#070c16] border border-cyan-900/70 rounded-lg text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                      />
+                    )}
                     {filterMode !== "D-STAR" && (
                       <input
                         type="text"
@@ -1488,7 +1543,7 @@ export default function DashboardPage() {
                   }`}
                   title={`Klik untuk memonitor hanya TG ${tg}`}
                 >
-                  <span>TG {tg}</span>
+                  <span>{formatTgBadge(tg)}</span>
                   <span className={`px-1 py-0.2 rounded text-[9px] ${isSelected ? "bg-slate-900 text-cyan-300" : "bg-cyan-950 text-cyan-400"}`}>
                     {count}
                   </span>
@@ -1506,7 +1561,7 @@ export default function DashboardPage() {
                 title="Audio saat ini terkunci hanya pada TG ini. Klik di sini untuk membuka kunci (Dengarkan semua TG)"
               >
                 <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                <span>🔒 Lock Audio: TG {selectedTgFilter}</span>
+                <span>🔒 Lock Audio: {formatTgBadge(selectedTgFilter)}</span>
                 <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-900/80 group-hover:bg-rose-900 text-amber-200 group-hover:text-rose-200 font-mono flex items-center gap-1 ml-1 border border-amber-700/60 group-hover:border-rose-600/60">
                   <span>✕</span>
                   <span>Buka Kunci</span>
@@ -1575,7 +1630,7 @@ export default function DashboardPage() {
                           }`}
                           title={`Klik untuk filter TG ${item.talkgroup}`}
                         >
-                          TG {item.talkgroup}
+                          {formatTgBadge(item.talkgroup)}
                         </button>
                       </td>
                       <td className="py-2.5 px-3 text-slate-400">TS{item.slot}</td>
