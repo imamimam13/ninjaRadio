@@ -541,22 +541,28 @@ export default function DashboardPage() {
     return () => clearInterval(interval);
   }, []);
 
-  const activeTgs = Array.from(new Set(lastHeard.map((item) => item.talkgroup))).filter(Boolean);
+  const matchesModeFilter = (modeStr: string | undefined, filter: string) => {
+    const modeUpper = (modeStr || "").toUpperCase();
+    const filterUpper = filter.toUpperCase();
+    if (filterUpper === "ALL") return true;
+    if (filterUpper === "SVX/SDR") return modeUpper.includes("SVX") || modeUpper.includes("SDR");
+    if (filterUpper === "D-STAR") return modeUpper.includes("D-STAR") || modeUpper.includes("DSTAR") || modeUpper.includes("XLX") || modeUpper.includes("DCS");
+    if (filterUpper === "YSF") return modeUpper.includes("YSF") || modeUpper.includes("FUSION");
+    if (filterUpper === "DVSWITCH") return modeUpper.includes("DVSWITCH") || modeUpper.includes("USRP");
+    if (filterUpper === "ECHOLINK") return modeUpper.includes("ECHOLINK") || modeUpper.includes("USRP");
+    return modeUpper.includes(filterUpper);
+  };
 
-  const filteredLastHeard = lastHeard.filter((item) => {
-    const modeUpper = (item.mode || "").toUpperCase();
-    const filterUpper = filterMode.toUpperCase();
-    const matchesMode =
-      filterUpper === "ALL" ||
-      (filterUpper === "SVX/SDR"
-        ? modeUpper.includes("SVX") || modeUpper.includes("SDR")
-        : modeUpper.includes(filterUpper));
+  const modeFilteredLastHeard = lastHeard.filter((item) => matchesModeFilter(item.mode, filterMode));
+  const activeTgs = Array.from(new Set(modeFilteredLastHeard.map((item) => item.talkgroup))).filter(Boolean);
+
+  const filteredLastHeard = modeFilteredLastHeard.filter((item) => {
     const matchesTg = selectedTgFilter === null || item.talkgroup === selectedTgFilter;
     const matchesSearch =
       item.callsign.toLowerCase().includes(searchTerm.toLowerCase()) ||
       item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       item.talkgroup.toString().includes(searchTerm);
-    return matchesMode && matchesTg && matchesSearch;
+    return matchesTg && matchesSearch;
   });
 
   return (
@@ -565,7 +571,25 @@ export default function DashboardPage() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 py-4 space-y-4">
         {/* Photosensitive-Safe / Anti-Flicker Toggle Bar */}
-        <div className="flex items-center justify-end">
+        <div className="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              ensureAudioUnlocked();
+              const next = !isMuted;
+              setIsMuted(next);
+              if (!next) handleSelectTgFilter(null);
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-mono font-bold border transition-colors ${
+              isMuted
+                ? "bg-rose-950/80 border-rose-500/70 text-rose-300"
+                : "bg-slate-900/80 border-slate-700/70 text-slate-300 hover:border-rose-500/60 hover:text-rose-300"
+            }`}
+            title="Bisukan / aktifkan suara dari semua Talkgroup sekaligus"
+          >
+            {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            <span>{isMuted ? "MUTE ALL TG: AKTIF" : "Mute All TG"}</span>
+          </button>
           <button
             type="button"
             onClick={toggleAntiFlicker}
@@ -1002,7 +1026,7 @@ export default function DashboardPage() {
                 LIVE LAST HEARD FEED
               </h3>
               <p className="text-xs font-mono text-slate-400 mt-0.5">
-                Riwayat transmisi radio real-time (DMR, YSF, P25, CB, RAPI, Mumble & Analog)
+                Riwayat transmisi radio real-time (DMR, YSF, NXDN, M17, P25, D-STAR, DVSwitch, EchoLink USRP, SVX, Mumble & Analog)
               </p>
             </div>
 
@@ -1019,26 +1043,69 @@ export default function DashboardPage() {
                 />
               </div>
 
-              {/* Mode Filters */}
+              {/* Mode Filters (Mini-Dashboard Tabs) */}
               <div className="flex flex-wrap items-center gap-1 bg-[#05080f] p-1 rounded-xl border border-cyan-900/60 text-xs font-mono">
-                {["ALL", "DMR", "SVX/SDR", "MUMBLE", "DVSWITCH", "ANALOG"].map((mode) => (
-                  <button
-                    key={mode}
-                    onClick={() => setFilterMode(mode)}
-                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-all ${
-                      filterMode === mode
-                        ? mode === "SVX/SDR"
-                          ? "bg-amber-400 text-slate-950 shadow-sm"
-                          : "bg-cyan-400 text-slate-950 shadow-sm"
-                        : "text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    {mode === "SVX/SDR" ? "📡 SVX/SDR" : mode}
-                  </button>
-                ))}
+                {["ALL", "DMR", "YSF", "NXDN", "M17", "P25", "D-STAR", "SVX/SDR", "MUMBLE", "DVSWITCH", "ECHOLINK", "ANALOG"].map((mode) => {
+                  const modeCount = mode === "ALL" ? lastHeard.length : lastHeard.filter((item) => matchesModeFilter(item.mode, mode)).length;
+                  return (
+                    <button
+                      key={mode}
+                      onClick={() => setFilterMode(mode)}
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-all inline-flex items-center gap-1 ${
+                        filterMode === mode
+                          ? mode === "SVX/SDR"
+                            ? "bg-amber-400 text-slate-950 shadow-sm"
+                            : "bg-cyan-400 text-slate-950 shadow-sm"
+                          : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      <span>{mode === "SVX/SDR" ? "📡 SVX/SDR" : mode === "ECHOLINK" ? "ECHOLINK/USRP" : mode}</span>
+                      {mode !== "ALL" && modeCount > 0 && (
+                        <span
+                          className={`px-1 rounded text-[9px] ${
+                            filterMode === mode
+                              ? "bg-slate-950/30 text-slate-950"
+                              : "bg-cyan-950 text-cyan-400"
+                          }`}
+                        >
+                          {modeCount}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
+
+          {/* Mini-Dashboard Mode Summary Strip */}
+          {filterMode !== "ALL" && (
+            <div className="px-4 py-2 bg-[#070d19] border-b border-cyan-900/40 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2 py-0.5 rounded bg-cyan-950/90 border border-cyan-500/60 text-cyan-300 font-black">
+                  MODE: {filterMode === "ECHOLINK" ? "ECHOLINK / USRP" : filterMode}
+                </span>
+                <span className="text-slate-400">
+                  Transmisi: <b className="text-white">{modeFilteredLastHeard.length}</b>
+                </span>
+                <span className="text-slate-600">•</span>
+                <span className="text-slate-400">
+                  Operator Unik: <b className="text-emerald-400">{new Set(modeFilteredLastHeard.map((i) => i.callsign)).size}</b>
+                </span>
+                <span className="text-slate-600">•</span>
+                <span className="text-slate-400">
+                  TG/Room Aktif: <b className="text-cyan-300">{activeTgs.length}</b>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFilterMode("ALL")}
+                className="text-[10px] px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white transition-colors"
+              >
+                ✕ Tampilkan Semua Mode
+              </button>
+            </div>
+          )}
 
           {/* Active Talkgroups Filter Chips Bar & Audio Speaker Gate */}
           <div className="px-4 py-2.5 bg-[#060a12] border-b border-cyan-900/30 flex items-center gap-2 overflow-x-auto text-xs font-mono">
@@ -1053,10 +1120,10 @@ export default function DashboardPage() {
                   : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
               }`}
             >
-              Semua TG ({lastHeard.length})
+              Semua TG ({modeFilteredLastHeard.length})
             </button>
             {activeTgs.map((tg) => {
-              const count = lastHeard.filter((i) => i.talkgroup === tg).length;
+              const count = modeFilteredLastHeard.filter((i) => i.talkgroup === tg).length;
               const isSelected = selectedTgFilter === tg;
               return (
                 <button
@@ -1165,6 +1232,12 @@ export default function DashboardPage() {
                           const mUp = (item.mode || "").toUpperCase();
                           const isSvxSdr = mUp.includes("SVX") || mUp.includes("SDR");
                           const isMumble = mUp.includes("MUMBLE");
+                          const isYsf = mUp.includes("YSF") || mUp.includes("FUSION");
+                          const isNxdn = mUp.includes("NXDN");
+                          const isM17 = mUp.includes("M17");
+                          const isP25 = mUp.includes("P25");
+                          const isDstar = mUp.includes("D-STAR") || mUp.includes("DSTAR") || mUp.includes("XLX") || mUp.includes("DCS");
+                          const isEcho = mUp.includes("ECHOLINK");
                           const isDvs = mUp.includes("DVSWITCH") || mUp.includes("USRP");
                           return (
                             <span
@@ -1173,6 +1246,18 @@ export default function DashboardPage() {
                                   ? "bg-amber-950/90 text-amber-300 border border-amber-500/70 shadow-[0_0_10px_rgba(245,158,11,0.25)]"
                                   : isMumble
                                   ? "bg-purple-950/90 text-purple-300 border border-purple-700"
+                                  : isYsf
+                                  ? "bg-indigo-950/90 text-indigo-300 border border-indigo-600/80"
+                                  : isNxdn
+                                  ? "bg-teal-950/90 text-teal-300 border border-teal-600/80"
+                                  : isM17
+                                  ? "bg-fuchsia-950/90 text-fuchsia-300 border border-fuchsia-600/80"
+                                  : isP25
+                                  ? "bg-orange-950/90 text-orange-300 border border-orange-600/80"
+                                  : isDstar
+                                  ? "bg-violet-950/90 text-violet-300 border border-violet-600/80"
+                                  : isEcho
+                                  ? "bg-lime-950/90 text-lime-300 border border-lime-600/80"
                                   : isDvs
                                   ? "bg-blue-950/90 text-blue-300 border border-blue-700"
                                   : item.mode === "DMR"
