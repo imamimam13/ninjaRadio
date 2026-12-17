@@ -2614,7 +2614,7 @@ export default function SettingsPage() {
                           onClick={() => {
                             const copy = [...m17Modules];
                             const isNat = copy[idx].target_tg === 990002 || copy[idx].target_tg === 0;
-                            copy[idx] = { ...copy[idx], target_tg: isNat ? 1025 : 0 };
+                            copy[idx] = { ...copy[idx], target_tg: isNat ? ("" as any) : 0 };
                             setM17Modules(copy);
                           }}
                           className={`px-2 py-1.5 rounded-lg text-[10px] font-bold shrink-0 border transition-colors ${
@@ -2794,7 +2794,7 @@ export default function SettingsPage() {
                           onClick={() => {
                             const copy = [...ysfDgids];
                             const isNat = copy[idx].target_tg === 990001 || copy[idx].target_tg === 0;
-                            copy[idx] = { ...copy[idx], target_tg: isNat ? 1025 : 0 };
+                            copy[idx] = { ...copy[idx], target_tg: isNat ? ("" as any) : 0 };
                             setYsfDgids(copy);
                           }}
                           className={`px-2 py-1.5 rounded-lg text-[10px] font-bold shrink-0 border transition-colors ${
@@ -2934,7 +2934,7 @@ export default function SettingsPage() {
                           onClick={() => {
                             const next = [...p25Rooms];
                             const isNat = next[idx].target_tg === 990003 || next[idx].target_tg === 0;
-                            next[idx] = { ...next[idx], target_tg: isNat ? 1025 : 0 };
+                            next[idx] = { ...next[idx], target_tg: isNat ? ("" as any) : 0 };
                             setP25Rooms(next);
                           }}
                           className={`px-2 py-1.5 rounded-lg text-[10px] font-bold shrink-0 border transition-colors ${
@@ -3064,7 +3064,7 @@ export default function SettingsPage() {
                           onClick={() => {
                             const next = [...nxdnRooms];
                             const isNat = next[idx].target_tg === 990004 || next[idx].target_tg === 0;
-                            next[idx] = { ...next[idx], target_tg: isNat ? 1025 : 0 };
+                            next[idx] = { ...next[idx], target_tg: isNat ? ("" as any) : 0 };
                             setNxdnRooms(next);
                           }}
                           className={`px-2 py-1.5 rounded-lg text-[10px] font-bold shrink-0 border transition-colors ${
@@ -3192,7 +3192,7 @@ export default function SettingsPage() {
                           type="button"
                           onClick={() => {
                             const isNat = Number(tgVal) === 990005 || Number(tgVal) === 0;
-                            setDstarModules({ ...dstarModules, [m]: isNat ? 1025 : 0 });
+                            setDstarModules({ ...dstarModules, [m]: isNat ? ("" as any) : 0 });
                           }}
                           className={`px-2 py-1.5 rounded-lg text-[10px] font-bold shrink-0 border transition-colors ${
                             Number(tgVal) === 990005 || Number(tgVal) === 0
