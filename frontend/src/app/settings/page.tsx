@@ -224,6 +224,29 @@ export default function SettingsPage() {
   const [ysfSaving, setYsfSaving] = useState(false);
   const [ysfMsg, setYsfMsg] = useState("");
 
+  // Multi-DV Native Engine (P25 :41000 | NXDN :41400 | D-STAR DCS :30051 / REF :20001)
+  const [crossSubTab, setCrossSubTab] = useState<"general" | "m17" | "ysf" | "p25" | "nxdn" | "dstar">("general");
+  const [p25Enabled, setP25Enabled] = useState(true);
+  const [p25Tg, setP25Tg] = useState(1025);
+  const [p25Rooms, setP25Rooms] = useState<Array<{ p25_tg: number; target_tg: number; description: string }>>([
+    { p25_tg: 1025, target_tg: 1025, description: "BRIDI / Utama" },
+    { p25_tg: 510, target_tg: 510, description: "Nasional" },
+    { p25_tg: 51024, target_tg: 51024, description: "ROIPM" },
+    { p25_tg: 510991, target_tg: 510991, description: "Sahabat Nusantara" },
+  ]);
+  const [nxdnEnabled, setNxdnEnabled] = useState(true);
+  const [nxdnTg, setNxdnTg] = useState(1025);
+  const [nxdnRooms, setNxdnRooms] = useState<Array<{ nxdn_tg: number; target_tg: number; description: string }>>([
+    { nxdn_tg: 1025, target_tg: 1025, description: "BRIDI / Utama" },
+    { nxdn_tg: 510, target_tg: 510, description: "Nasional" },
+  ]);
+  const [dstarEnabled, setDstarEnabled] = useState(true);
+  const [dstarReflector, setDstarReflector] = useState("DCS510");
+  const [dstarModules, setDstarModules] = useState<Record<string, number>>({ A: 1025, B: 510, C: 51024, D: 510991 });
+  const [mdvStatus, setMdvStatus] = useState<{ p25: number; nxdn: number; dstar: number }>({ p25: 0, nxdn: 0, dstar: 0 });
+  const [mdvSaving, setMdvSaving] = useState(false);
+  const [mdvMsg, setMdvMsg] = useState("");
+
   // Fixed 6-Digit Gateway DMR ID (Non-DMR + Dynamic DMR Talker Alias)
   const [gwIdEnabled, setGwIdEnabled] = useState(true);
   const [gwIdRows, setGwIdRows] = useState<Array<{ tg: string; dmr_id: string }>>([
@@ -290,6 +313,40 @@ export default function SettingsPage() {
           setYsfExtEnabled(!!d.config.ext_enabled);
           setYsfExtHost(d.config.ext_host || "");
           setYsfExtPort(Number(d.config.ext_port || 42000));
+        }
+      })
+      .catch(() => {});
+    fetch("/api/multidv/config")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.status === "SUCCESS" && d.config) {
+          setP25Enabled(!!d.config.p25_enabled);
+          setP25Tg(Number(d.config.p25_tg || 1025));
+          if (Array.isArray(d.config.p25_tg_rooms) && d.config.p25_tg_rooms.length > 0) {
+            setP25Rooms(d.config.p25_tg_rooms);
+          }
+          setNxdnEnabled(!!d.config.nxdn_enabled);
+          setNxdnTg(Number(d.config.nxdn_tg || 1025));
+          if (Array.isArray(d.config.nxdn_tg_rooms) && d.config.nxdn_tg_rooms.length > 0) {
+            setNxdnRooms(d.config.nxdn_tg_rooms);
+          }
+          setDstarEnabled(!!d.config.dstar_enabled);
+          setDstarReflector(d.config.dstar_reflector || "DCS510");
+          if (d.config.dstar_modules && typeof d.config.dstar_modules === "object") {
+            setDstarModules(d.config.dstar_modules);
+          }
+        }
+      })
+      .catch(() => {});
+    fetch("/api/multidv/status")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d && d.status === "SUCCESS") {
+          setMdvStatus({
+            p25: Number(d.counts?.p25 ?? 0),
+            nxdn: Number(d.counts?.nxdn ?? 0),
+            dstar: Number((d.counts?.dstar_dcs ?? 0) + (d.counts?.dstar_ref ?? 0)),
+          });
         }
       })
       .catch(() => {});
@@ -2383,7 +2440,33 @@ export default function SettingsPage() {
                   </span>
                 )}
               </div>
+
+              {/* Sub-Tab Selector untuk DVS CrossSwitch (Agar tidak perlu scroll panjang) */}
+              <div className="flex flex-wrap gap-2 pb-3 border-b border-cyan-900/40">
+                {[
+                  { id: "general" as const, label: "⚙️ Umum & Gateway ID", activeCls: "bg-cyan-600/30 border-cyan-400 text-cyan-200" },
+                  { id: "m17" as const, label: `📻 M17 (${m17Clients.length})`, activeCls: "bg-emerald-600/30 border-emerald-400 text-emerald-200" },
+                  { id: "ysf" as const, label: `📡 YSF (${ysfClients.length})`, activeCls: "bg-amber-600/30 border-amber-400 text-amber-200" },
+                  { id: "p25" as const, label: `🛡️ P25 (${mdvStatus.p25})`, activeCls: "bg-sky-600/30 border-sky-400 text-sky-200" },
+                  { id: "nxdn" as const, label: `📶 NXDN (${mdvStatus.nxdn})`, activeCls: "bg-indigo-600/30 border-indigo-400 text-indigo-200" },
+                  { id: "dstar" as const, label: `⭐ D-STAR (${mdvStatus.dstar})`, activeCls: "bg-violet-600/30 border-violet-400 text-violet-200" },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setCrossSubTab(t.id)}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition ${
+                      crossSubTab === t.id
+                        ? t.activeCls
+                        : "bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
               
+              {crossSubTab === "general" && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-mono">
                 <div>
                   <label className="block text-slate-400 mb-1 font-semibold">Port UDP USRP (Untuk DVSwitch Mobile Android)</label>
@@ -2446,9 +2529,11 @@ export default function SettingsPage() {
                   />
                 </div>
               </div>
+              )}
 
               {/* M17 Digital Voice Native Engine (UDP 17000 — Codec2 3200) */}
-              <div className="mt-6 pt-5 border-t border-cyan-900/40 space-y-4">
+              {crossSubTab === "m17" && (
+              <div className="pt-2 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h4 className="font-heading font-black text-sm text-emerald-300 flex items-center gap-2">
@@ -2506,18 +2591,41 @@ export default function SettingsPage() {
                           title="Module (A-Z)"
                         />
                       </div>
-                      <div className="col-span-3">
-                        <input
-                          type="number"
-                          value={m.target_tg}
-                          onChange={(e) => {
+                      <div className="col-span-3 flex items-center gap-1">
+                        {m.target_tg === 990002 || m.target_tg === 0 ? (
+                          <span className="flex-1 px-2 py-1.5 rounded-lg font-mono text-[11px] font-bold bg-emerald-950/80 border border-emerald-600/70 text-emerald-300 text-center">
+                            Original (Native)
+                          </span>
+                        ) : (
+                          <input
+                            type="number"
+                            value={m.target_tg}
+                            onChange={(e) => {
+                              const copy = [...m17Modules];
+                              copy[idx] = { ...copy[idx], target_tg: Number(e.target.value) };
+                              setM17Modules(copy);
+                            }}
+                            className="w-full px-2 py-1.5 rounded-lg font-mono bg-[#05080f] border border-slate-700 text-white"
+                            placeholder="TG"
+                          />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
                             const copy = [...m17Modules];
-                            copy[idx] = { ...copy[idx], target_tg: Number(e.target.value) };
+                            const isNat = copy[idx].target_tg === 990002 || copy[idx].target_tg === 0;
+                            copy[idx] = { ...copy[idx], target_tg: isNat ? 1025 : 990002 };
                             setM17Modules(copy);
                           }}
-                          className="w-full px-2 py-1.5 rounded-lg font-mono bg-[#05080f] border border-slate-700 text-white"
-                          placeholder="TG"
-                        />
+                          className={`px-2 py-1.5 rounded-lg text-[10px] font-bold shrink-0 border transition-colors ${
+                            m.target_tg === 990002 || m.target_tg === 0
+                              ? "bg-slate-800 border-slate-600 text-slate-300 hover:text-white"
+                              : "bg-emerald-950/70 border-emerald-700/70 text-emerald-300 hover:bg-emerald-900/70"
+                          }`}
+                          title="Ubah antara Original (Native tanpa DMR) atau Bridge ke DMR TG"
+                        >
+                          {m.target_tg === 990002 || m.target_tg === 0 ? "DMR" : "Native"}
+                        </button>
                       </div>
                       <div className="col-span-2">
                         <select
@@ -2590,9 +2698,11 @@ export default function SettingsPage() {
                   {m17Msg && <span className="text-xs font-semibold text-emerald-300">{m17Msg}</span>}
                 </div>
               </div>
+              )}
 
               {/* YSF Digital Voice Reflector & Gateway (UDP 42000) */}
-              <div className="mt-6 pt-5 border-t border-cyan-900/40 space-y-4">
+              {crossSubTab === "ysf" && (
+              <div className="pt-2 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h4 className="font-heading font-black text-sm text-amber-300 flex items-center gap-2">
@@ -2661,18 +2771,41 @@ export default function SettingsPage() {
                           title="DG-ID (00-99)"
                         />
                       </div>
-                      <div className="col-span-4">
-                        <input
-                          type="number"
-                          value={r.target_tg}
-                          onChange={(e) => {
+                      <div className="col-span-4 flex items-center gap-1">
+                        {r.target_tg === 990001 || r.target_tg === 0 ? (
+                          <span className="flex-1 px-2 py-1.5 rounded-lg font-mono text-[11px] font-bold bg-emerald-950/80 border border-emerald-600/70 text-emerald-300 text-center">
+                            Original (Native)
+                          </span>
+                        ) : (
+                          <input
+                            type="number"
+                            value={r.target_tg}
+                            onChange={(e) => {
+                              const copy = [...ysfDgids];
+                              copy[idx] = { ...copy[idx], target_tg: Number(e.target.value) };
+                              setYsfDgids(copy);
+                            }}
+                            className="w-full px-2 py-1.5 rounded-lg font-mono bg-[#05080f] border border-slate-700 text-white"
+                            placeholder="TG"
+                          />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
                             const copy = [...ysfDgids];
-                            copy[idx] = { ...copy[idx], target_tg: Number(e.target.value) };
+                            const isNat = copy[idx].target_tg === 990001 || copy[idx].target_tg === 0;
+                            copy[idx] = { ...copy[idx], target_tg: isNat ? 1025 : 990001 };
                             setYsfDgids(copy);
                           }}
-                          className="w-full px-2 py-1.5 rounded-lg font-mono bg-[#05080f] border border-slate-700 text-white"
-                          placeholder="TG"
-                        />
+                          className={`px-2 py-1.5 rounded-lg text-[10px] font-bold shrink-0 border transition-colors ${
+                            r.target_tg === 990001 || r.target_tg === 0
+                              ? "bg-slate-800 border-slate-600 text-slate-300 hover:text-white"
+                              : "bg-emerald-950/70 border-emerald-700/70 text-emerald-300 hover:bg-emerald-900/70"
+                          }`}
+                          title="Ubah antara Original (Native tanpa DMR) atau Bridge ke DMR TG"
+                        >
+                          {r.target_tg === 990001 || r.target_tg === 0 ? "DMR" : "Native"}
+                        </button>
                       </div>
                       <div className="col-span-5">
                         <input
@@ -2727,8 +2860,392 @@ export default function SettingsPage() {
                   {ysfMsg && <span className="text-xs font-semibold text-amber-300">{ysfMsg}</span>}
                 </div>
               </div>
+              )}
+
+              {/* P25 Multi-TG Native Engine (UDP 41000 • IMBE 88-bit) */}
+              {crossSubTab === "p25" && (
+              <div className="pt-2 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-heading font-black text-sm text-sky-300 flex items-center gap-2">
+                      🛡️ P25 Multi-TG Reflector & Gateway (UDP 41000 • IMBE 88-bit)
+                    </h4>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Bridge 2 arah Multi-TG P25 (LDU1/LDU2 0x65 24-bit TG) ke Talkgroup DMR/Audio-Hub.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-900 border border-sky-800/50 text-sky-300">
+                      Klien P25: {mdvStatus.p25}
+                    </span>
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 rounded-xl bg-slate-900 border border-sky-800/50 text-xs font-bold text-sky-200">
+                      <input type="checkbox" checked={p25Enabled} onChange={(e) => setP25Enabled(e.target.checked)} className="accent-sky-400 w-4 h-4" />
+                      {p25Enabled ? "AKTIF" : "NONAKTIF"}
+                    </label>
+                  </div>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-300">Matriks Multi-TG P25 (P25 TG ↔ DMR TG)</span>
+                    <button
+                      type="button"
+                      onClick={() => setP25Rooms([...p25Rooms, { p25_tg: 10200, target_tg: 1025, description: "" }])}
+                      className="px-3 py-1.5 rounded-xl bg-sky-900/40 hover:bg-sky-800/60 border border-sky-600/50 text-sky-200 font-bold"
+                    >
+                      + Tambah P25 TG
+                    </button>
+                  </div>
+                  {p25Rooms.map((r, idx) => (
+                    <div key={idx} className="grid grid-cols-12 gap-2 items-center p-2 rounded-xl bg-slate-950/60 border border-slate-800">
+                      <div className="col-span-3">
+                        <input
+                          type="number"
+                          value={r.p25_tg}
+                          onChange={(e) => {
+                            const next = [...p25Rooms];
+                            next[idx] = { ...next[idx], p25_tg: Number(e.target.value) };
+                            setP25Rooms(next);
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg font-mono bg-[#05080f] border border-sky-800/60 text-sky-200"
+                          placeholder="P25 TG"
+                        />
+                      </div>
+                      <div className="col-span-3 flex items-center gap-1">
+                        {r.target_tg === 990003 || r.target_tg === 0 ? (
+                          <span className="flex-1 px-2 py-1.5 rounded-lg font-mono text-[11px] font-bold bg-emerald-950/80 border border-emerald-600/70 text-emerald-300 text-center">
+                            Original (Native)
+                          </span>
+                        ) : (
+                          <input
+                            type="number"
+                            value={r.target_tg}
+                            onChange={(e) => {
+                              const next = [...p25Rooms];
+                              next[idx] = { ...next[idx], target_tg: Number(e.target.value) };
+                              setP25Rooms(next);
+                            }}
+                            className="w-full px-2 py-1.5 rounded-lg font-mono bg-[#05080f] border border-slate-700 text-emerald-300"
+                            placeholder="DMR TG"
+                          />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = [...p25Rooms];
+                            const isNat = next[idx].target_tg === 990003 || next[idx].target_tg === 0;
+                            next[idx] = { ...next[idx], target_tg: isNat ? 1025 : 990003 };
+                            setP25Rooms(next);
+                          }}
+                          className={`px-2 py-1.5 rounded-lg text-[10px] font-bold shrink-0 border transition-colors ${
+                            r.target_tg === 990003 || r.target_tg === 0
+                              ? "bg-slate-800 border-slate-600 text-slate-300 hover:text-white"
+                              : "bg-emerald-950/70 border-emerald-700/70 text-emerald-300 hover:bg-emerald-900/70"
+                          }`}
+                          title="Ubah antara Original (Native tanpa DMR) atau Bridge ke DMR TG"
+                        >
+                          {r.target_tg === 990003 || r.target_tg === 0 ? "DMR" : "Native"}
+                        </button>
+                      </div>
+                      <div className="col-span-5">
+                        <input
+                          type="text"
+                          value={r.description}
+                          onChange={(e) => {
+                            const next = [...p25Rooms];
+                            next[idx] = { ...next[idx], description: e.target.value };
+                            setP25Rooms(next);
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg bg-[#05080f] border border-slate-700 text-slate-200"
+                          placeholder="Nama Room / TG"
+                        />
+                      </div>
+                      <div className="col-span-1 flex justify-end">
+                        <button type="button" onClick={() => setP25Rooms(p25Rooms.filter((_, i) => i !== idx))} className="px-2 py-1 rounded-lg bg-rose-900/40 hover:bg-rose-800/60 text-rose-300 font-bold">×</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={mdvSaving}
+                    onClick={async () => {
+                      setMdvSaving(true); setMdvMsg("");
+                      try {
+                        const res = await fetch("/api/multidv/config", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ p25_enabled: p25Enabled, p25_tg: p25Rooms[0]?.p25_tg || p25Tg, p25_tg_rooms: p25Rooms, nxdn_enabled: nxdnEnabled, nxdn_tg: nxdnRooms[0]?.nxdn_tg || nxdnTg, nxdn_tg_rooms: nxdnRooms, dstar_enabled: dstarEnabled, dstar_reflector: dstarReflector, dstar_modules: dstarModules }),
+                        });
+                        const d = await res.json();
+                        setMdvMsg(d.message || "Tersimpan!");
+                      } catch { setMdvMsg("Gagal menyimpan."); } finally { setMdvSaving(false); }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold shadow"
+                  >
+                    {mdvSaving ? "Menyimpan..." : "Simpan Pengaturan P25"}
+                  </button>
+                  {mdvMsg && <span className="text-xs font-semibold text-sky-300">{mdvMsg}</span>}
+                </div>
+              </div>
+              )}
+
+              {/* NXDN Multi-TG Native Engine (UDP 41400) */}
+              {crossSubTab === "nxdn" && (
+              <div className="pt-2 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-heading font-black text-sm text-indigo-300 flex items-center gap-2">
+                      📶 NXDN Multi-TG Reflector & Gateway (UDP 41400 • AMBE+2)
+                    </h4>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Bridge Multi-TG NXDN (16-bit NXDN TG) ke Talkgroup DMR/Audio-Hub.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-900 border border-indigo-800/50 text-indigo-300">
+                      Klien NXDN: {mdvStatus.nxdn}
+                    </span>
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 rounded-xl bg-slate-900 border border-indigo-800/50 text-xs font-bold text-indigo-200">
+                      <input type="checkbox" checked={nxdnEnabled} onChange={(e) => setNxdnEnabled(e.target.checked)} className="accent-indigo-400 w-4 h-4" />
+                      {nxdnEnabled ? "AKTIF" : "NONAKTIF"}
+                    </label>
+                  </div>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-300">Matriks Multi-TG NXDN (NXDN TG ↔ DMR TG)</span>
+                    <button
+                      type="button"
+                      onClick={() => setNxdnRooms([...nxdnRooms, { nxdn_tg: 5100, target_tg: 1025, description: "" }])}
+                      className="px-3 py-1.5 rounded-xl bg-indigo-900/40 hover:bg-indigo-800/60 border border-indigo-600/50 text-indigo-200 font-bold"
+                    >
+                      + Tambah NXDN TG
+                    </button>
+                  </div>
+                  {nxdnRooms.map((r, idx) => (
+                    <div key={idx} className="grid grid-cols-12 gap-2 items-center p-2 rounded-xl bg-slate-950/60 border border-slate-800">
+                      <div className="col-span-3">
+                        <input
+                          type="number"
+                          value={r.nxdn_tg}
+                          onChange={(e) => {
+                            const next = [...nxdnRooms];
+                            next[idx] = { ...next[idx], nxdn_tg: Number(e.target.value) };
+                            setNxdnRooms(next);
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg font-mono bg-[#05080f] border border-indigo-800/60 text-indigo-200"
+                          placeholder="NXDN TG"
+                        />
+                      </div>
+                      <div className="col-span-3 flex items-center gap-1">
+                        {r.target_tg === 990004 || r.target_tg === 0 ? (
+                          <span className="flex-1 px-2 py-1.5 rounded-lg font-mono text-[11px] font-bold bg-emerald-950/80 border border-emerald-600/70 text-emerald-300 text-center">
+                            Original (Native)
+                          </span>
+                        ) : (
+                          <input
+                            type="number"
+                            value={r.target_tg}
+                            onChange={(e) => {
+                              const next = [...nxdnRooms];
+                              next[idx] = { ...next[idx], target_tg: Number(e.target.value) };
+                              setNxdnRooms(next);
+                            }}
+                            className="w-full px-2 py-1.5 rounded-lg font-mono bg-[#05080f] border border-slate-700 text-emerald-300"
+                            placeholder="DMR TG"
+                          />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = [...nxdnRooms];
+                            const isNat = next[idx].target_tg === 990004 || next[idx].target_tg === 0;
+                            next[idx] = { ...next[idx], target_tg: isNat ? 1025 : 990004 };
+                            setNxdnRooms(next);
+                          }}
+                          className={`px-2 py-1.5 rounded-lg text-[10px] font-bold shrink-0 border transition-colors ${
+                            r.target_tg === 990004 || r.target_tg === 0
+                              ? "bg-slate-800 border-slate-600 text-slate-300 hover:text-white"
+                              : "bg-emerald-950/70 border-emerald-700/70 text-emerald-300 hover:bg-emerald-900/70"
+                          }`}
+                          title="Ubah antara Original (Native tanpa DMR) atau Bridge ke DMR TG"
+                        >
+                          {r.target_tg === 990004 || r.target_tg === 0 ? "DMR" : "Native"}
+                        </button>
+                      </div>
+                      <div className="col-span-5">
+                        <input
+                          type="text"
+                          value={r.description}
+                          onChange={(e) => {
+                            const next = [...nxdnRooms];
+                            next[idx] = { ...next[idx], description: e.target.value };
+                            setNxdnRooms(next);
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg bg-[#05080f] border border-slate-700 text-slate-200"
+                          placeholder="Nama Room / TG"
+                        />
+                      </div>
+                      <div className="col-span-1 flex justify-end">
+                        <button type="button" onClick={() => setNxdnRooms(nxdnRooms.filter((_, i) => i !== idx))} className="px-2 py-1 rounded-lg bg-rose-900/40 hover:bg-rose-800/60 text-rose-300 font-bold">×</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={mdvSaving}
+                    onClick={async () => {
+                      setMdvSaving(true); setMdvMsg("");
+                      try {
+                        const res = await fetch("/api/multidv/config", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ p25_enabled: p25Enabled, p25_tg: p25Rooms[0]?.p25_tg || p25Tg, p25_tg_rooms: p25Rooms, nxdn_enabled: nxdnEnabled, nxdn_tg: nxdnRooms[0]?.nxdn_tg || nxdnTg, nxdn_tg_rooms: nxdnRooms, dstar_enabled: dstarEnabled, dstar_reflector: dstarReflector, dstar_modules: dstarModules }),
+                        });
+                        const d = await res.json();
+                        setMdvMsg(d.message || "Tersimpan!");
+                      } catch { setMdvMsg("Gagal menyimpan."); } finally { setMdvSaving(false); }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold shadow"
+                  >
+                    {mdvSaving ? "Menyimpan..." : "Simpan Pengaturan NXDN"}
+                  </button>
+                  {mdvMsg && <span className="text-xs font-semibold text-indigo-300">{mdvMsg}</span>}
+                </div>
+              </div>
+              )}
+
+              {/* D-STAR Multi-Module Native Engine (DCS :30051 | REF :20001) */}
+              {crossSubTab === "dstar" && (
+              <div className="pt-2 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-heading font-black text-sm text-violet-300 flex items-center gap-2">
+                      ⭐ D-STAR Multi-Module Reflector (DCS :30051 • REF :20001)
+                    </h4>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Pemetaan Modul D-STAR (A, B, C, D) ke Talkgroup DMR/Audio-Hub.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-900 border border-violet-800/50 text-violet-300">
+                      Klien D-STAR: {mdvStatus.dstar}
+                    </span>
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 rounded-xl bg-slate-900 border border-violet-800/50 text-xs font-bold text-violet-200">
+                      <input type="checkbox" checked={dstarEnabled} onChange={(e) => setDstarEnabled(e.target.checked)} className="accent-violet-400 w-4 h-4" />
+                      {dstarEnabled ? "AKTIF" : "NONAKTIF"}
+                    </label>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">Reflector D-STAR (misal DCS510 / XLX510)</label>
+                    <input type="text" value={dstarReflector} onChange={(e) => setDstarReflector(e.target.value.toUpperCase())} className="w-full px-3 py-2 rounded-xl font-mono text-sm bg-[#05080f] border border-violet-800/60 text-violet-200" />
+                  </div>
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const used = new Set(Object.keys(dstarModules).map((k) => k.toUpperCase()));
+                        const nextMod = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").find((c) => !used.has(c));
+                        if (nextMod) {
+                          setDstarModules({ ...dstarModules, [nextMod]: 1025 });
+                        }
+                      }}
+                      className="px-3 py-2 rounded-xl bg-violet-900/40 hover:bg-violet-800/60 border border-violet-600/50 text-violet-200 text-xs font-bold"
+                    >
+                      + Tambah Modul (A–Z)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+                  {Object.entries(dstarModules)
+                    .sort(([a], [b]) => a.localeCompare(b))
+                    .map(([m, tgVal]) => (
+                      <div key={m} className="flex items-center gap-2 p-2 rounded-xl bg-slate-950/60 border border-violet-900/50">
+                        <span className="font-mono font-black text-violet-300 px-2 py-1 rounded-lg bg-violet-950/60 border border-violet-800/50">
+                          {m}
+                        </span>
+                        {Number(tgVal) === 990005 || Number(tgVal) === 0 ? (
+                          <span className="flex-1 px-2 py-1.5 rounded-lg font-mono text-[11px] font-bold bg-emerald-950/80 border border-emerald-600/70 text-emerald-300 text-center">
+                            Original
+                          </span>
+                        ) : (
+                          <input
+                            type="number"
+                            value={tgVal}
+                            onChange={(e) => setDstarModules({ ...dstarModules, [m]: Number(e.target.value) })}
+                            className="w-full px-2 py-1.5 rounded-lg font-mono text-sm bg-[#05080f] border border-violet-800/60 text-violet-200"
+                            placeholder="DMR TG"
+                          />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const isNat = Number(tgVal) === 990005 || Number(tgVal) === 0;
+                            setDstarModules({ ...dstarModules, [m]: isNat ? 1025 : 990005 });
+                          }}
+                          className={`px-2 py-1.5 rounded-lg text-[10px] font-bold shrink-0 border transition-colors ${
+                            Number(tgVal) === 990005 || Number(tgVal) === 0
+                              ? "bg-slate-800 border-slate-600 text-slate-300 hover:text-white"
+                              : "bg-emerald-950/70 border-emerald-700/70 text-emerald-300 hover:bg-emerald-900/70"
+                          }`}
+                          title="Ubah antara Original (Native tanpa DMR) atau Bridge ke DMR TG"
+                        >
+                          {Number(tgVal) === 990005 || Number(tgVal) === 0 ? "DMR" : "Native"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = { ...dstarModules };
+                            delete next[m];
+                            setDstarModules(next);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-rose-900/40 hover:bg-rose-800/60 text-rose-300 font-bold"
+                          title={`Hapus Modul ${m}`}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={mdvSaving}
+                    onClick={async () => {
+                      setMdvSaving(true); setMdvMsg("");
+                      try {
+                        const res = await fetch("/api/multidv/config", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ p25_enabled: p25Enabled, p25_tg: p25Rooms[0]?.p25_tg || p25Tg, p25_tg_rooms: p25Rooms, nxdn_enabled: nxdnEnabled, nxdn_tg: nxdnRooms[0]?.nxdn_tg || nxdnTg, nxdn_tg_rooms: nxdnRooms, dstar_enabled: dstarEnabled, dstar_reflector: dstarReflector, dstar_modules: dstarModules }),
+                        });
+                        const d = await res.json();
+                        setMdvMsg(d.message || "Tersimpan!");
+                      } catch { setMdvMsg("Gagal menyimpan."); } finally { setMdvSaving(false); }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-xs font-bold shadow"
+                  >
+                    {mdvSaving ? "Menyimpan..." : "Simpan Pengaturan D-STAR"}
+                  </button>
+                  {mdvMsg && <span className="text-xs font-semibold text-violet-300">{mdvMsg}</span>}
+                </div>
+              </div>
+              )}
 
               {/* Fixed 6-Digit Gateway DMR ID + Dynamic Talker Alias (Non-DMR) */}
+              {crossSubTab === "general" && (
               <div className="mt-6 pt-5 border-t border-cyan-900/40 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -2804,6 +3321,7 @@ export default function SettingsPage() {
                   {gwIdMsg && <span className="text-xs font-semibold text-cyan-300">{gwIdMsg}</span>}
                 </div>
               </div>
+              )}
             </div>
           )}
 
