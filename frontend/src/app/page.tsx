@@ -590,6 +590,35 @@ export default function DashboardPage() {
       <Navbar isConnected={isConnected} />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 py-4 space-y-4">
+        {/* Floating Quick-Access Menu for Public Pages (Mobile & Desktop Friendly) */}
+        <div className="sticky top-14 z-30 -mx-1 px-2 py-2 rounded-xl bg-slate-950/90 backdrop-blur-md border border-slate-800/80 shadow-md">
+          <div className="flex items-center gap-1.5 overflow-x-auto sm:flex-wrap no-scrollbar">
+            {[
+              { href: "/dv-modes", label: "DV Modes", cls: "border-cyan-500/40 text-cyan-300 hover:bg-cyan-950/60" },
+              { href: "/aprs", label: "APRS Map", cls: "border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/60" },
+              { href: "/gateway", label: "Gateway", cls: "border-amber-500/40 text-amber-300 hover:bg-amber-950/60" },
+              { href: "/matrix", label: "Matrix", cls: "border-violet-500/40 text-violet-300 hover:bg-violet-950/60" },
+              { href: "/serverdmr", label: "Server DMR", cls: "border-slate-700 text-slate-200 hover:bg-slate-800" },
+              { href: "/dvswitch", label: "DVSwitch", cls: "border-slate-700 text-slate-200 hover:bg-slate-800" },
+              { href: "/mumla", label: "Mumble", cls: "border-slate-700 text-slate-200 hover:bg-slate-800" },
+              { href: "/teamspeak", label: "TeamSpeak 3", cls: "border-slate-700 text-slate-200 hover:bg-slate-800" },
+              { href: "/svxlink", label: "SvxLink", cls: "border-slate-700 text-slate-200 hover:bg-slate-800" },
+              { href: "/callbook", label: "Callbook", cls: "border-slate-700 text-slate-200 hover:bg-slate-800" },
+              { href: "/logbook", label: "Logbook", cls: "border-slate-700 text-slate-200 hover:bg-slate-800" },
+              { href: "/account", label: "Self-Care", cls: "border-sky-500/40 text-sky-300 hover:bg-sky-950/60" },
+              { href: "/register", label: "Daftar", cls: "border-indigo-500/40 text-indigo-300 hover:bg-indigo-950/60" },
+            ].map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold border bg-slate-900/80 transition-colors ${item.cls}`}
+              >
+                {item.label}
+              </a>
+            ))}
+          </div>
+        </div>
+
         {/* Photosensitive-Safe / Anti-Flicker Toggle Bar */}
         <div className="flex items-center justify-end gap-2">
           <button
