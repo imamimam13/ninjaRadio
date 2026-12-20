@@ -191,6 +191,27 @@ services:
         aliases:
           - asl-bridge
 
+  # 3a1c. APRS-IS Private Server + Official APRS-IS RX Bridge (TCP 14580)
+  aprs-bridge:
+    build:
+      context: ./bridge-aprs-core
+      dockerfile: Dockerfile
+    container_name: ninjaradio_aprs_bridge
+    restart: unless-stopped
+    ports:
+      - "14580:14580/tcp"
+    environment:
+      - APRS_TCP_BIND=0.0.0.0:14580
+      - APRS_API_BIND=0.0.0.0:12361
+      - APRS_IS_HOST=${APRS_IS_HOST:-rotate.aprs2.net:14580}
+      - APRS_IS_CALL=${APRS_IS_CALL:-N0CALL}
+      - APRS_IS_PASS=${APRS_IS_PASS:--1}
+      - APRS_IS_FILTER=${APRS_IS_FILTER:-a/6/95/-11/141}
+    networks:
+      ninjaradio_net:
+        aliases:
+          - aprs-bridge
+
   # 3a2. YSF Digital Voice Native Reflector & Gateway Engine (UDP 42000)
   ysf-bridge:
     build:
