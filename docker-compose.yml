@@ -167,6 +167,30 @@ services:
         aliases:
           - freedv-bridge
 
+  # 3a1b. AllStarLink 3 (IAX2) Native Bridge Engine (UDP 4569, Private & Official Ready)
+  asl-bridge:
+    build:
+      context: ./bridge-asl-core
+      dockerfile: Dockerfile
+    container_name: ninjaradio_asl_bridge
+    restart: unless-stopped
+    ports:
+      - "4569:4569/udp"
+    environment:
+      - DMR_USRP_HOST=core
+      - AUDIO_HUB_WS_URL=ws://audio-hub:8090/ws/audio?tg=0
+      - ASL_NODE_NUMBER=${ASL_NODE_NUMBER:-1999}
+      - ASL_DEFAULT_TG=${ASL_DEFAULT_TG:-1025}
+      - ASL_UDP_BIND=0.0.0.0:4569
+      - ASL_API_BIND=0.0.0.0:12359
+    depends_on:
+      - core
+      - audio-hub
+    networks:
+      ninjaradio_net:
+        aliases:
+          - asl-bridge
+
   # 3a2. YSF Digital Voice Native Reflector & Gateway Engine (UDP 42000)
   ysf-bridge:
     build:
