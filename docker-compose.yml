@@ -145,6 +145,28 @@ services:
         aliases:
           - m17-bridge
 
+  # 3a1. FreeDV-IP Digital Voice Native Engine (UDP 17100, Codec2 1600 / 700D)
+  freedv-bridge:
+    build:
+      context: ./bridge-freedv-core
+      dockerfile: Dockerfile
+    container_name: ninjaradio_freedv_bridge
+    restart: unless-stopped
+    ports:
+      - "17100:17100/udp"
+    environment:
+      - DMR_USRP_HOST=core
+      - AUDIO_HUB_WS_URL=ws://audio-hub:8090/ws/audio?tg=0
+      - FREEDV_UDP_BIND=0.0.0.0:17100
+      - FREEDV_API_BIND=0.0.0.0:12358
+    depends_on:
+      - core
+      - audio-hub
+    networks:
+      ninjaradio_net:
+        aliases:
+          - freedv-bridge
+
   # 3a2. YSF Digital Voice Native Reflector & Gateway Engine (UDP 42000)
   ysf-bridge:
     build:
@@ -155,7 +177,12 @@ services:
     ports:
       - "42000:42000/udp"
     environment:
+      - DMR_USRP_HOST=core
+      - AUDIO_HUB_WS_URL=ws://audio-hub:8090/ws/audio?tg=0
       - YSF_CONFIG_PATH=/app/data/ysf_config.json
+    depends_on:
+      - core
+      - audio-hub
     volumes:
       - ninjaradio_data:/app/data
     networks:
@@ -176,7 +203,12 @@ services:
       - "30051:30051/udp"
       - "20001:20001/udp"
     environment:
+      - DMR_USRP_HOST=core
+      - AUDIO_HUB_WS_URL=ws://audio-hub:8090/ws/audio?tg=0
       - MULTIDV_CONFIG_PATH=/app/data/multidv_config.json
+    depends_on:
+      - core
+      - audio-hub
     volumes:
       - ninjaradio_data:/app/data
     networks:
