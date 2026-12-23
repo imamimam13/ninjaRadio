@@ -36,6 +36,7 @@ export default function AprsMapPage() {
   const [aprsIsConnected, setAprsIsConnected] = useState(false);
   const [privateClients, setPrivateClients] = useState(0);
   const [filter, setFilter] = useState<"all" | "private" | "aprs-is">("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [mapReady, setMapReady] = useState(false);
 
   // Load Leaflet CSS & JS from CDN once
@@ -104,7 +105,12 @@ export default function AprsMapPage() {
     if (!mapReady || !markersLayerRef.current || !window.L) return;
     const L = window.L;
     markersLayerRef.current.clearLayers();
-    const visible = stations.filter((s) => filter === "all" || s.source === filter);
+    const q = searchQuery.trim().toUpperCase();
+    const visible = stations.filter(
+      (s) =>
+        (filter === "all" || s.source === filter) &&
+        (!q || s.callsign.toUpperCase().includes(q) || (s.comment || "").toUpperCase().includes(q))
+    );
     for (const s of visible) {
       const isPriv = s.source === "private";
       const marker = L.circleMarker([s.lat, s.lon], {
@@ -114,18 +120,34 @@ export default function AprsMapPage() {
         fillOpacity: 0.85,
         weight: 2,
       });
+      marker.bindTooltip(
+        `<div style="font-family:monospace;font-size:11px;line-height:1.3;">
+          <b>${s.callsign}</b><br/>${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}
+        </div>`,
+        { direction: "top", sticky: true, opacity: 0.95 }
+      );
       marker.bindPopup(
         `<div style="font-family:monospace;font-size:12px;">
-          <b>${s.callsign}</b> (${isPriv ? "Private" : "APRS-IS"})<br/>
+          <b>${s.callsign}</b> (${isPriv ? "Private" : "APRS-IS Amatir"})<br/>
           ${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}<br/>
           ${s.comment ? s.comment.replace(/</g, "&lt;") : ""}
         </div>`
       );
       marker.addTo(markersLayerRef.current);
     }
-  }, [stations, filter, mapReady]);
+  }, [stations, filter, searchQuery, mapReady]);
 
-  const visibleStations = stations.filter((s) => filter === "all" || s.source === filter);
+  const qUpper = searchQuery.trim().toUpperCase();
+  const visibleStations = stations.filter(
+    (s) =>
+      (filter === "all" || s.source === filter) &&
+      (!qUpper || s.callsign.toUpperCase().includes(qUpper) || (s.comment || "").toUpperCase().includes(qUpper))
+  );
+  const visiblePackets = packets.filter(
+    (p) =>
+      (filter === "all" || p.source === filter) &&
+      (!qUpper || p.callsign.toUpperCase().includes(qUpper) || p.raw.toUpperCase().includes(qUpper))
+  );
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-6">
@@ -169,7 +191,7 @@ export default function AprsMapPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(["all", "private", "aprs-is"] as const).map((f) => (
               <button
                 key={f}
@@ -183,6 +205,13 @@ export default function AprsMapPage() {
                 {f === "all" ? "Semua" : f === "private" ? "Private (Hijau)" : "APRS-IS Amatir (Biru)"}
               </button>
             ))}
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter callsign / prefix (mis. YB0, YC1)..."
+              className="text-xs px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500 w-56 font-mono"
+            />
           </div>
           <div className="text-[11px] font-mono text-emerald-300/90 bg-emerald-950/40 border border-emerald-500/30 rounded-lg px-2.5 py-1">
             Private APRS: <span className="text-white">43.173.13.117:14580</span> (TCP • APRSdroid / PinPoint • Pass bebas)
@@ -196,13 +225,13 @@ export default function AprsMapPage() {
 
         <div className="rounded-xl bg-slate-900/90 border border-slate-800 p-4">
           <h2 className="text-sm font-semibold text-white mb-2">
-            Live APRS Packet Feed ({packets.length})
+            Live APRS Packet Feed ({visiblePackets.length})
           </h2>
           <div className="max-h-56 overflow-y-auto space-y-1 font-mono text-xs">
-            {packets.length === 0 ? (
+            {visiblePackets.length === 0 ? (
               <div className="text-slate-500 italic py-2">Menunggu paket APRS masuk...</div>
             ) : (
-              packets.map((p, idx) => (
+              visiblePackets.map((p, idx) => (
                 <div
                   key={`${p.callsign}-${p.ts}-${idx}`}
                   className="flex items-start gap-2 bg-slate-950/70 border border-slate-800/70 rounded px-2.5 py-1.5"
