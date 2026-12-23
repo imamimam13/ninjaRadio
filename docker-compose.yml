@@ -212,6 +212,30 @@ services:
         aliases:
           - aprs-bridge
 
+  # 3a1d. Native PoC Server (Zello-style WSS+JSON, Self-Care Auth, All-TG Bi-Directional)
+  poc-bridge:
+    build:
+      context: ./bridge-poc-core
+      dockerfile: Dockerfile
+    container_name: ninjaradio_poc_bridge
+    restart: unless-stopped
+    ports:
+      - "12362:12362/tcp"
+    environment:
+      - DMR_USRP_HOST=core
+      - AUDIO_HUB_WS_URL=ws://audio-hub:8090/ws/audio?tg=0
+      - POC_HTTP_BIND=0.0.0.0:12362
+      - NINJARADIO_DB_PATH=/app/data/ninjaradio.db
+    volumes:
+      - ninjaradio_data:/app/data:ro
+    depends_on:
+      - core
+      - audio-hub
+    networks:
+      ninjaradio_net:
+        aliases:
+          - poc-bridge
+
   # 3a2. YSF Digital Voice Native Reflector & Gateway Engine (UDP 42000)
   ysf-bridge:
     build:
