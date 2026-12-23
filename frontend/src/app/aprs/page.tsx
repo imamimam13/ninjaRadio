@@ -52,9 +52,9 @@ export default function AprsMapPage() {
       if (!mapRef.current || leafletMapRef.current || !window.L) return;
       const L = window.L;
       const map = L.map(mapRef.current, { zoomControl: true }).setView([-2.5, 118.0], 5);
-      L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-        attribution: "&copy; OpenStreetMap &copy; CARTO",
-        maxZoom: 18,
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap contributors",
+        maxZoom: 19,
       }).addTo(map);
       markersLayerRef.current = L.layerGroup().addTo(map);
       leafletMapRef.current = map;
