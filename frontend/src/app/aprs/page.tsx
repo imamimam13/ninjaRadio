@@ -134,7 +134,7 @@ export default function AprsMapPage() {
           <div>
             <h1 className="text-xl md:text-2xl font-bold text-white">APRS Live Map</h1>
             <p className="text-xs text-slate-400">
-              Private APRS Server (TCP 14580) &amp; Official APRS-IS Indonesia RX
+              Private APRS Server (TCP 14580) &amp; APRS-IS Amatir Indonesia RX
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -168,20 +168,25 @@ export default function AprsMapPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {(["all", "private", "aprs-is"] as const).map((f) => (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`text-xs px-3 py-1.5 rounded-lg border ${
-                filter === f
-                  ? "bg-indigo-600 text-white border-indigo-500"
-                  : "bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800"
-              }`}
-            >
-              {f === "all" ? "Semua" : f === "private" ? "Private (Hijau)" : "APRS-IS Resmi (Biru)"}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {(["all", "private", "aprs-is"] as const).map((f) => (
+              <button
+                key={f}
+                onClick={() => setFilter(f)}
+                className={`text-xs px-3 py-1.5 rounded-lg border ${
+                  filter === f
+                    ? "bg-indigo-600 text-white border-indigo-500"
+                    : "bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800"
+                }`}
+              >
+                {f === "all" ? "Semua" : f === "private" ? "Private (Hijau)" : "APRS-IS Amatir (Biru)"}
+              </button>
+            ))}
+          </div>
+          <div className="text-[11px] font-mono text-emerald-300/90 bg-emerald-950/40 border border-emerald-500/30 rounded-lg px-2.5 py-1">
+            Private APRS: <span className="text-white">43.173.13.117:14580</span> (TCP • APRSdroid / PinPoint • Pass bebas)
+          </div>
         </div>
 
         <div
