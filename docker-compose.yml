@@ -206,7 +206,7 @@ services:
       - APRS_IS_HOST=${APRS_IS_HOST:-rotate.aprs2.net:14580}
       - APRS_IS_CALL=${APRS_IS_CALL:-N0CALL}
       - APRS_IS_PASS=${APRS_IS_PASS:--1}
-      - APRS_IS_FILTER=${APRS_IS_FILTER:-a/6/95/-11/141}
+      - APRS_IS_FILTER=${APRS_IS_FILTER:-t/p}
     networks:
       ninjaradio_net:
         aliases:
