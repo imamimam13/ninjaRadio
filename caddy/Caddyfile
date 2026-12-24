@@ -20,6 +20,11 @@
         reverse_proxy audio-hub:8090
     }
 
+    # Native PoC Server (Zello-style WSS+JSON, Self-Care Auth, All-TG)
+    handle /ws/poc* {
+        reverse_proxy poc-bridge:12362
+    }
+
     # Live Real-time WebSocket Stream for Last Heard Feed & PTT Telemetry
     handle /ws/* {
         reverse_proxy backend:8000
