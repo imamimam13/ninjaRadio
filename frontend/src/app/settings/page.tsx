@@ -1,6 +1,7 @@
 "use client";
 
 import PocPeersManager from "@/components/PocPeersManager";
+import ZelloMultiBotManager from "@/components/ZelloMultiBotManager";
 
 import React, { useState, useEffect } from "react";
 import { Navbar } from "@/components/Navbar";
@@ -4402,6 +4403,7 @@ PTT_TYPE=NONE`}
         </form>
 
         <PocPeersManager />
+        <ZelloMultiBotManager />
       </main>
       </AdminGuard>
 
