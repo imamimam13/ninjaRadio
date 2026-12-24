@@ -1,5 +1,7 @@
 "use client";
 
+import PocPeersManager from "@/components/PocPeersManager";
+
 import React, { useState, useEffect } from "react";
 import { Navbar } from "@/components/Navbar";
 import { useLiveMonitor } from "@/hooks/useLiveMonitor";
@@ -4399,6 +4401,7 @@ PTT_TYPE=NONE`}
 
         </form>
 
+        <PocPeersManager />
       </main>
       </AdminGuard>
 
