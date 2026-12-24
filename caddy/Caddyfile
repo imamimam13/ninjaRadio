@@ -25,6 +25,17 @@
         reverse_proxy poc-bridge:12362
     }
 
+    # Route root WebSocket Upgrade (wss://domain/) to Native PoC Server without affecting normal HTTPS Dashboard
+    @poc_ws_root {
+        path /
+        header Connection *Upgrade*
+        header Upgrade websocket
+    }
+    handle @poc_ws_root {
+        rewrite * /ws/poc
+        reverse_proxy poc-bridge:12362
+    }
+
     # Live Real-time WebSocket Stream for Last Heard Feed & PTT Telemetry
     handle /ws/* {
         reverse_proxy backend:8000
