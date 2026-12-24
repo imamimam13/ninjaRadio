@@ -226,8 +226,9 @@ services:
       - AUDIO_HUB_WS_URL=ws://audio-hub:8090/ws/audio?tg=0
       - POC_HTTP_BIND=0.0.0.0:12362
       - NINJARADIO_DB_PATH=/app/data/ninjaradio.db
+      - POC_PEERS_PATH=/app/data/poc_peers.json
     volumes:
-      - ninjaradio_data:/app/data:ro
+      - ninjaradio_data:/app/data
     depends_on:
       - core
       - audio-hub
