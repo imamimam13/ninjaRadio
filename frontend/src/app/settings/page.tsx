@@ -3326,6 +3326,7 @@ export default function SettingsPage() {
                 </div>
               </div>
               )}
+              <FreeDvAslManager />
             </div>
           )}
 
@@ -4173,6 +4174,8 @@ export default function SettingsPage() {
                   )}
                 </div>
               </div>
+              <ZelloMultiBotManager />
+              <PocPeersManager />
             </div>
           )}
 
@@ -4403,9 +4406,6 @@ PTT_TYPE=NONE`}
 
         </form>
 
-        <PocPeersManager />
-        <ZelloMultiBotManager />
-        <FreeDvAslManager />
       </main>
       </AdminGuard>
 
