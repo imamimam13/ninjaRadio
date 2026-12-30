@@ -177,24 +177,10 @@ if not tg_v1:
     except (ValueError, TypeError):
         tg_v1 = 0
 
-# 2. Read Callbook SQLite DB (load every registered amateur / operator callsign)
+# 2. Skip dumping the entire global Callbook table into svxreflector.conf
+# (Loading 40k+ global RadioID.net callsigns x 9 suffixes causes SvxReflector C++ to burn 90% CPU / 430MB RAM).
+# Only internal bots/config operators + APPROVED Self-Care SvxLink accounts are authorized in [USERS].
 db_paths = ["/app/data/ninjaradio.db", "/app/ninjaradio.db", "ninjaradio.db"]
-for db_p in db_paths:
-    if os.path.exists(db_p):
-        try:
-            conn = sqlite3.connect(db_p)
-            cur = conn.cursor()
-            rows = cur.execute("SELECT callsign FROM callbook").fetchall()
-            for r in rows:
-                c = str(r[0] or "").strip().upper()
-                clean = re.sub(r"[^A-Za-z0-9\-]", "", c)
-                if clean:
-                    users.add(clean)
-            conn.close()
-            print(f"Loaded {len(rows)} callsigns from {db_p}")
-            break
-        except Exception as e:
-            print(f"Note reading {db_p}: {e}")
 
 # 2.5 Read Self-Care UserAccounts (APPROVED & allow_svxlink=1) for per-user passwords
 selfcare_users = {}
