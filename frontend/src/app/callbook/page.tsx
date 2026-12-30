@@ -1941,6 +1941,44 @@ export default function CallbookPage() {
                   </div>
                 );
               })}
+
+              {/* P25 (DMRIds.dat) & NXDN (NXDN.csv) Export Rows */}
+              {[
+                { label: "🛡️ P25 / DroidStar / Pi-Star (DMRIds.dat)", path: "/api/callbook/dmrids.dat", file: "DMRIds.dat", desc: "ID 7 digit & Callsign lokal untuk klien P25" },
+                { label: "📶 NXDN / DroidStar / Pi-Star (NXDN.csv)", path: "/api/callbook/nxdn.csv", file: "NXDN.csv", desc: "ID 16-bit (dmr_id & 0xFFFF) untuk klien NXDN" },
+              ].map((item) => {
+                const isCopied = copiedUrl === item.path;
+                return (
+                  <div key={item.path} className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-950/80 border border-sky-900/50">
+                    <div>
+                      <div className="text-xs font-bold text-sky-300">{item.label}</div>
+                      <div className="text-[10px] text-slate-400 font-mono">{item.desc}</div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={item.path}
+                        download={item.file}
+                        className="px-2.5 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/40 text-sky-300 border border-sky-700/70 font-mono text-xs font-bold flex items-center gap-1 transition-all"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Unduh</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyUrl(item.path)}
+                        className={`px-2.5 py-1.5 rounded-lg font-mono text-xs font-bold flex items-center gap-1 transition-all border ${
+                          isCopied
+                            ? "bg-cyan-500 text-slate-950 border-cyan-400"
+                            : "bg-slate-900 hover:bg-slate-800 text-cyan-300 border-cyan-800/80"
+                        }`}
+                      >
+                        {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{isCopied ? "Tersalin!" : "Salin Link"}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             <div className="pt-2 border-t border-slate-800 flex justify-end">
@@ -2001,18 +2039,32 @@ export default function CallbookPage() {
                 placeholder="https://.../user.json atau .csv"
                 className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
               />
-              <select
-                value={newSyncOrg}
-                onChange={(e) => setNewSyncOrg(e.target.value)}
-                className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
-              >
-                <option value="AUTO">Organisasi: AUTO (Deteksi Prefix)</option>
-                <option value="ORARI">ORARI</option>
-                <option value="RAPI">RAPI</option>
-                <option value="BRIDI">BRIDI</option>
-                <option value="CB-11M">CB-11M</option>
-                <option value="KOMUNITAS">KOMUNITAS</option>
-              </select>
+              <div className="space-y-1.5">
+                <select
+                  value={["AUTO", "AMATIR", "ORARI", "RAPI", "BRIDI", "CB-11M", "KOMUNITAS"].includes(newSyncOrg) ? newSyncOrg : "__CUSTOM__"}
+                  onChange={(e) => setNewSyncOrg(e.target.value === "__CUSTOM__" ? "" : e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                >
+                  <option value="AUTO">Organisasi: AUTO (Deteksi Prefix)</option>
+                  <option value="AMATIR">AMATIR (RadioID / Global)</option>
+                  <option value="ORARI">ORARI</option>
+                  <option value="RAPI">RAPI</option>
+                  <option value="BRIDI">BRIDI</option>
+                  <option value="CB-11M">CB-11M</option>
+                  <option value="KOMUNITAS">KOMUNITAS</option>
+                  <option value="__CUSTOM__">Custom (Ketik Sendiri...)</option>
+                </select>
+                {!["AUTO", "AMATIR", "ORARI", "RAPI", "BRIDI", "CB-11M", "KOMUNITAS"].includes(newSyncOrg) && (
+                  <input
+                    type="text"
+                    required
+                    value={newSyncOrg}
+                    onChange={(e) => setNewSyncOrg(e.target.value.toUpperCase())}
+                    placeholder="Ketik nama organisasi custom (mis. AMATIR-ID)"
+                    className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-purple-500/60 text-xs text-white"
+                  />
+                )}
+              </div>
               <div className="flex gap-2">
                 <select
                   value={newSyncInterval}
