@@ -10,6 +10,18 @@ interface DvClient {
   extra?: string;
 }
 
+interface DvTalker {
+  room: string;
+  callsign: string;
+}
+
+interface DvLastHeard {
+  callsign: string;
+  room: string;
+  tg: string | number;
+  ts: number;
+}
+
 interface DvModeStatus {
   id: string;
   name: string;
@@ -18,6 +30,8 @@ interface DvModeStatus {
   online: boolean;
   clients_count: number;
   clients: DvClient[];
+  active_talkers?: DvTalker[];
+  last_heard?: DvLastHeard[];
 }
 
 interface PocPeer {
@@ -199,6 +213,33 @@ export default function DvModesMonitorPage() {
                           </div>
                         </div>
                       ))}
+                    </div>
+                  )}
+
+                  {m.active_talkers && m.active_talkers.length > 0 && (
+                    <div className="mt-2.5 pt-2 border-t border-slate-800/80 space-y-1">
+                      {m.active_talkers.map((t, i) => (
+                        <div key={i} className="flex items-center justify-between text-xs bg-emerald-500/15 border border-emerald-500/30 rounded-lg px-2.5 py-1">
+                          <span className="font-mono font-bold text-emerald-300 animate-pulse">TX: {t.callsign}</span>
+                          <span className="text-[10px] font-mono text-emerald-200">Room {t.room}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {m.last_heard && m.last_heard.length > 0 && (
+                    <div className="mt-2.5 pt-2 border-t border-slate-800/80">
+                      <div className="text-[10px] uppercase tracking-wider text-slate-500 mb-1">Last Heard Native</div>
+                      <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
+                        {m.last_heard.slice(0, 5).map((lh, i) => (
+                          <div key={i} className="flex items-center justify-between text-[11px] bg-slate-950/50 rounded px-2 py-1">
+                            <span className="font-mono text-slate-200 font-medium">{lh.callsign}</span>
+                            <span className="font-mono text-slate-400">
+                              Rm {lh.room}{lh.tg && lh.tg !== "-" ? ` • TG ${lh.tg}` : ""}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>
